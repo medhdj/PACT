@@ -17,8 +17,9 @@ the background.
 | 3 | [Setting up a project](project-setup.md) | Creating and filling a project profile and knowledge base |
 | 4 | [Workflows](workflows.md) | Step-by-step: study, chantier, bug fix, review, lead, handoff |
 | 5 | [Multi-agent orchestration](orchestration.md) | Running workers in parallel, with Orca or by hand |
-| 6 | [Reference](reference.md) | Every file, template, role and CLI command |
-| 7 | [FAQ & troubleshooting](faq.md) | Common questions and problems |
+| 6 | [Migration guide](migration.md) | Adopting PACT on existing projects, agent files and work in progress |
+| 7 | [Reference](reference.md) | Every file, template, role and CLI command |
+| 8 | [FAQ & troubleshooting](faq.md) | Common questions and problems |
 
 ## PACT in one minute
 

@@ -41,3 +41,6 @@ pact doctor
 | Session too long / compacted | `/pact-handoff <chantier>` then start a fresh session |
 
 With another agent: *"Read ~/pact/roles/<role>.md and follow it."*
+
+Already using agents on a project, with work in progress? See the
+[migration guide](docs/migration.md).
