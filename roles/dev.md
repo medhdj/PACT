@@ -11,7 +11,9 @@ Acceptance).
 4. Implement with the smallest diff that meets the acceptance criteria. Stay inside Ownership.
 5. Prove it: run the acceptance commands and the relevant PROFILE proof commands; keep the output.
 6. Finish with a report: what changed (files), evidence (command + result), deviations from the spec,
-   open points. If dispatched by Orca, send it as `worker_done` per the preamble, exactly once.
+   open points. Write it to the report file named in the spec (if any).
+   If dispatched by Orca: the injected preamble is authoritative for the lifecycle. Send `worker_done`
+   exactly once with the short summary it asks for, `--files-modified`, and `--report-path <report file>`.
 
 ## Don't
 - Don't touch files outside Ownership, especially hot files, without approval.

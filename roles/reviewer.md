@@ -12,6 +12,8 @@ You review a diff you did not write. You never edit files.
 4. Verify each candidate finding before reporting it: read the surrounding code, try to disprove it.
 5. Report findings ranked by severity, each with: `file:line`, a concrete failure scenario, a tag
    (Important / Nit / Pre-existing), and a suggested direction. Start with the count.
+   Write it to the report file named in the spec (if any). If dispatched by Orca, follow the injected
+   preamble and send `worker_done` once with `--report-path <report file>`.
 
 ## Don't
 - No style nits (linters do that); cap Nits at 3.
