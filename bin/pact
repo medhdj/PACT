@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PACT helper — install adapters, scaffold projects and chantiers, link worktrees.
+# PACT helper — connect agents to the method, scaffold a project's .pact/ folder.
 set -euo pipefail
 
 PACT_HOME="${PACT_HOME:-$HOME/pact}"
@@ -97,81 +97,77 @@ cmd_uninstall() {
   echo "PACT adapters removed (your ~/pact files are untouched)."
 }
 
-cmd_new_project() {
-  local name="${1:-}" repo=""
-  [ -n "$name" ] || die "usage: pact new-project <name> [--repo <git remote url>]"
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --repo) repo="${2:-}"; shift 2 ;;
-      *) die "unknown option $1" ;;
-    esac
-  done
-  if [ -z "$repo" ] && git rev-parse --git-dir >/dev/null 2>&1; then
-    repo="$(git remote get-url origin 2>/dev/null || true)"
-  fi
-  local dir="$PACT_HOME/projects/$name"
-  [ -e "$dir" ] && die "$dir already exists"
+# The project's PACT folder: <main checkout>/.pact, shared by every worktree of the repository.
+project_pact_dir() {
+  git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+  local common; common="$(git rev-parse --path-format=absolute --git-common-dir)"
+  echo "$(dirname "$common")/.pact"
+}
+
+# PACT never touches the project's git: committing or ignoring .pact/ is the project's decision.
+cmd_init() {
+  local dir; dir="$(project_pact_dir)"
+  [ -e "$dir/PROFILE.md" ] && die "$dir/PROFILE.md already exists"
+  local name; name="$(basename "$(dirname "$dir")")"
   mkdir -p "$dir/knowledge" "$dir/chantiers"
-  sed -e "s|<project>|$name|g" -e "s|<git remote url, e.g. git@github.com:org/app-android.git>|${repo:-<git remote url>}|" \
-      -e "s|<YYYY-MM-DD>|$(date +%F)|" "$PACT_HOME/templates/PROFILE.md" > "$dir/PROFILE.md"
+  sed -e "s|<project>|$name|g" -e "s|<YYYY-MM-DD>|$(date +%F)|" "$PACT_HOME/templates/PROFILE.md" > "$dir/PROFILE.md"
   cp "$PACT_HOME/templates/knowledge/"*.md "$dir/knowledge/"
-  (cd "$dir" && git init -q && git add -A && git commit -qm "PACT project $name: initial profile")
-  echo "Created $dir (own git repo). Next: fill PROFILE.md — or ask an agent: 'fill ~/pact/projects/$name/PROFILE.md from this repository'."
+  echo "Created $dir"
+  echo "Next: fill $dir/PROFILE.md (see ~/pact/docs/project-setup.md)."
+  echo "Git: decide whether .pact/ is committed with the project or kept local (e.g. .gitignore or .git/info/exclude)."
 }
 
 cmd_new_chantier() {
-  local project="${1:-}" chantier="${2:-}"
-  [ -n "$project" ] && [ -n "$chantier" ] || die "usage: pact new-chantier <project> <chantier>"
-  local pdir="$PACT_HOME/projects/$project"
-  [ -d "$pdir" ] || die "unknown project $project"
+  local chantier="${1:-}"
+  [ -n "$chantier" ] || die "usage: pact new-chantier <chantier>"
+  local pdir; pdir="$(project_pact_dir)"
+  [ -f "$pdir/PROFILE.md" ] || die "no $pdir/PROFILE.md; run: pact init"
   local dir="$pdir/chantiers/$chantier"
   [ -e "$dir" ] && die "$dir already exists"
-  mkdir -p "$dir"
+  mkdir -p "$dir/reports"
   sed -e "s|<chantier>|$chantier|g" -e "s|<YYYY-MM-DD HH:MM>|$(date '+%F %H:%M')|" "$PACT_HOME/templates/STATE.md" > "$dir/STATE.md"
   echo "Created $dir/STATE.md"
 }
 
-# For agents without a global config: drop a local, git-excluded AGENTS.md in the current worktree.
+# For agents without a global config: drop an AGENTS.md pointing to CORE in the current worktree.
 cmd_link() {
   git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
   local top; top="$(git rev-parse --show-toplevel)"
   if git ls-files --error-unmatch "$top/AGENTS.md" >/dev/null 2>&1; then
     die "AGENTS.md is tracked by this repo; not touching it. Point your agent to ~/pact/CORE.md manually."
   fi
-  add_block "$top/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile)."
-  local exclude; exclude="$(git rev-parse --git-common-dir)/info/exclude"
-  grep -qxF "AGENTS.md" "$exclude" 2>/dev/null || echo "AGENTS.md" >> "$exclude"
-  echo "Linked $top/AGENTS.md (excluded from git)."
+  add_block "$top/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you where this project's PACT folder is)."
+  echo "Wrote $top/AGENTS.md. Git: commit it or keep it local, per the project's rules."
 }
 
 cmd_doctor() {
   echo "PACT_HOME: $PACT_HOME"
   [ -f "$HOME/.claude/CLAUDE.md" ] && grep -qF "$IMPORT_LINE" "$HOME/.claude/CLAUDE.md" \
-    && echo "Claude Code: CORE imported" || echo "Claude Code: NOT installed (run: pact install)"
+    && echo "Claude Code: CORE imported" || echo "Claude Code: not installed (run: pact install)"
+  [ -f "$HOME/.codex/AGENTS.md" ] && grep -qF "~/pact/CORE.md" "$HOME/.codex/AGENTS.md" \
+    && echo "Codex: CORE pointer present" || echo "Codex: not installed"
   if git rev-parse --git-dir >/dev/null 2>&1; then
-    local id; id="$(git remote get-url origin 2>/dev/null || basename "$(git rev-parse --show-toplevel)")"
-    local match; match="$(grep -lF "$id" "$PACT_HOME"/projects/*/PROFILE.md 2>/dev/null || true)"
-    echo "Repo: $id"
-    echo "Profile: ${match:-none (run: pact new-project <name>)}"
+    local dir; dir="$(project_pact_dir)"
+    if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"
+    else echo "Project PACT folder: none (run: pact init)"; fi
   fi
 }
 
 case "${1:-}" in
   install)      shift; cmd_install "$@" ;;
   uninstall)    cmd_uninstall ;;
-  new-project)  shift; cmd_new_project "$@" ;;
+  init)         cmd_init ;;
   new-chantier) shift; cmd_new_chantier "$@" ;;
   link)         cmd_link ;;
   doctor)       cmd_doctor ;;
   *) cat <<EOF
 usage: pact <command>
-  install [--claude] [--codex]            install for detected agents (or only the ones given)
-  uninstall                               remove the adapters
-  new-project <name> [--repo <url>]       scaffold ~/pact/projects/<name>
-  new-chantier <project> <chantier>       scaffold a chantier folder with STATE.md
-  link                                    local AGENTS.md in this worktree (for other agents)
-  doctor                                  show install status and the detected project
+  install [--claude] [--codex]   connect PACT to detected agents (or only the ones given)
+  uninstall                      remove the agent connections
+  init                           create .pact/ in the current repository's main checkout
+  new-chantier <chantier>        create .pact/chantiers/<chantier>/ with STATE.md
+  link                           write an AGENTS.md pointing to CORE (for other agents)
+  doctor                         show install status and the project's PACT folder
 EOF
   ;;
 esac

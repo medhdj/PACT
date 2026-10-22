@@ -1,42 +1,43 @@
 # PACT
 
-**Plan → Act → Check → Trace** — a method for building software with AI agents, independent of the
-agent, the orchestration tool and the project. Read [MANIFEST.md](MANIFEST.md).
+**Plan → Act → Check → Trace** — a method for building software with AI coding agents, independent
+of the agent, the orchestration tool and the project.
+
+**Documentation: [docs/README.md](docs/README.md)** — start there.
 
 ```
 CORE.md        always-on rules, loaded by every agent (short)
-MANIFEST.md    the full method
+MANIFEST.md    the full method on one page
 roles/         playbooks: study, orchestrator, dev, reviewer, bugfix, lead, handoff
 templates/     PROFILE, STATE, HANDOFF, TASKS, RETRO, knowledge/*
+docs/          documentation
 bin/pact       helper CLI
-projects/      one folder per project (PROFILE + knowledge + chantiers) — git-ignored here,
-               each project folder is its own private git repo
 ```
 
-## Setup (once per machine)
-```bash
-~/pact/bin/pact install            # every detected agent (Claude Code, Codex)
-~/pact/bin/pact install --claude   # only the agents you name (--claude, --codex)
-```
-Other agents (Cursor, Gemini CLI, …): run `~/pact/bin/pact link` in a worktree to drop a
-git-excluded `AGENTS.md` that points to CORE.
+Project-specific files (profile, knowledge, chantiers) live in each project, in a `.pact/` folder.
+PACT never changes a project's git configuration.
 
-## New project
+## Quick start
+
 ```bash
-cd <repo> && ~/pact/bin/pact new-project <name>   # takes the origin URL automatically
+git clone <your PACT repository URL> ~/pact
+echo 'export PATH="$HOME/pact/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+pact install                 # connect detected agents (or: --claude, --codex)
+
+cd ~/code/my-app
+pact init                    # create .pact/ for this project, then fill .pact/PROFILE.md
+pact doctor
 ```
-Then ask an agent: *"Fill ~/pact/projects/<name>/PROFILE.md from this repository: stack, proof
-commands (run them), module map, hot files, risk zones. Keep it to one screen."* Review it yourself.
 
 ## Daily use (Claude Code)
+
 | Situation | Command |
 |---|---|
 | Study a topic | `/pact-study <topic>` |
-| Run a chantier | `/pact-orchestrator <project> / <chantier>` |
+| Run a chantier | `/pact-orchestrator <chantier>` |
 | Fix a bug | `/pact-bugfix <ticket or description>` |
 | Review a diff | `/pact-reviewer <what to review>` |
 | Project-wide view or knowledge gardening | `/pact-lead <question>` |
 | Session too long / compacted | `/pact-handoff <chantier>` then start a fresh session |
 
-New chantier folder: `~/pact/bin/pact new-chantier <project> <chantier>`.
-Check the setup from any repo: `~/pact/bin/pact doctor`.
+With another agent: *"Read ~/pact/roles/<role>.md and follow it."*

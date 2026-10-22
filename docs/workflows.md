@@ -1,0 +1,150 @@
+# Workflows
+
+Each workflow names the role to use. In Claude Code, roles are commands (`/pact-<role>`). With any
+other agent, start the session with: *"Read ~/pact/roles/<role>.md and follow it."*
+
+Which workflow?
+
+| Situation | Workflow |
+|---|---|
+| "Should we…?", "How would we…?" | [Study](#study) |
+| An epic, a migration, a feature spanning several tasks | [Chantier](#chantier) |
+| A bug or a small, well-understood change | [Bug fix](#bug-fix) |
+| A diff that needs an independent look | [Review](#review) |
+| A question across several chantiers, or knowledge cleanup | [Lead](#lead) |
+| A session that got long or was compacted | [Handoff](#handoff) |
+
+---
+
+## Study
+
+**Goal:** answer a question or prepare a change, then hand off to whoever executes it.
+
+1. Start a session in the repository: `/pact-study <topic>`.
+2. The agent reads the profile and relevant knowledge, asks clarifying questions, explores, compares
+   options and recommends one.
+3. It writes the study where you ask (a document, or `.pact/chantiers/<chantier>/STUDY.md`).
+4. When you accept the study, it writes `.pact/chantiers/<chantier>/HANDOFF.md`: objective, scope,
+   decisions with rejected options, code to touch, traps, verifiable acceptance criteria, open
+   questions.
+5. Close the session. The executor starts fresh from `HANDOFF.md`, not from the study conversation.
+
+**Why a fresh executor?** A study session is full of explored and abandoned options. A clean context
+with a distilled handoff produces better code. Keep the study session around if you want it to
+check the executor's plan against the study's conclusions.
+
+---
+
+## Chantier
+
+**Goal:** deliver a multi-task body of work with one orchestrator and several workers.
+
+### Setup
+```bash
+pact new-chantier login-migration     # in the repository, if the folder does not exist yet
+```
+Put the study's `HANDOFF.md` in the chantier folder if there is one.
+
+### Run
+Open a session in the chantier's main worktree:
+
+```
+/pact-orchestrator login-migration
+```
+
+The orchestrator then proceeds in stages, stopping at each gate:
+
+| Stage | The orchestrator… | You… |
+|---|---|---|
+| **Boot** | Reads CORE, profile, `STATE.md`, `HANDOFF.md`, `TASKS.md`; checks recent commits, ticket status and running workers; writes a 10-line summary | Check the summary; correct `STATE.md` if needed; answer open questions |
+| **Plan** | Writes `TASKS.md`: each task with target, change, constraints, ownership, acceptance commands; dependencies; waves | Approve or amend the plan |
+| **Execute** (per task) | Launches a dev worker → checks its diff against the plan (conformity) → launches a fresh reviewer → routes fixes → updates `STATE.md` | Answer escalated questions |
+| **Gate** (per task) | Presents evidence, conformity result and review outcome | Read according to risk; approve the commit |
+| **Close** | Writes `RETRO.md` with metrics and candidate knowledge | Approve which knowledge enters `knowledge/` |
+
+Rules the orchestrator follows:
+
+- It **never edits code**; fixes always go back to a dev worker.
+- First wave: 1–2 workers. Then at most 3, or the profile's limit.
+- Tasks touching hot files run one after another.
+- After 3 unsuccessful dev ↔ check rounds on a task, it escalates to you.
+- It updates `STATE.md` after every settled task, so it can be replaced at any time.
+
+How workers are launched (by Orca, another tool, or by you) is described in
+[Multi-agent orchestration](orchestration.md).
+
+### Resuming after a restart
+Open a new session and run `/pact-orchestrator login-migration` again. The boot stage
+rebuilds everything from `STATE.md` and from the orchestration tool's live state.
+
+---
+
+## Bug fix
+
+**Goal:** fix one bug, with proof that it is fixed and stays fixed.
+
+1. Create a worktree/branch for the bug from the right base (the development branch, or the release
+   branch for a production hotfix).
+2. Start a session in it: `/pact-bugfix <ticket or description>`.
+3. The agent finds the root cause, then **writes a test that fails because of the bug and shows it
+   failing**.
+4. It applies the smallest fix and shows the test passing and the relevant suite green.
+5. It gets a fresh-context review (a review sub-agent, a review command, or a `reviewer` session).
+6. It reports root cause, fix, evidence, review outcome and risk level, then waits for you.
+7. You read according to risk and commit.
+
+If the cause is in a risk zone or the fix is not small, the agent stops and asks. Delete the
+worktree after the fix is merged.
+
+---
+
+## Review
+
+**Goal:** an independent, signal-only review of a diff.
+
+Start a **new** session (never the one that wrote the code), in the same worktree:
+
+```
+/pact-reviewer review the uncommitted changes against <base branch>; intent: <one line>
+```
+
+The reviewer reads the profile and `.pact/knowledge/review.md`, hunts for bugs, regressions, behavior
+changes, security issues and missing tests, verifies each candidate finding, and reports:
+
+```
+3 findings (1 Important, 1 Pre-existing, 1 Nit)
+1. [Important] app/src/.../LoginRepository.kt:84 — token refresh races with logout: …
+```
+
+Every finding is either fixed or answered with a reason. A second review covers only the new diff.
+After 3 rounds on the same change, the reviewer recommends reconsidering the approach.
+
+---
+
+## Lead
+
+**Goal:** a project-wide view, on demand. The lead keeps no memory between sessions; it rebuilds
+the view from files each time.
+
+```
+/pact-lead which chantiers conflict, and in what order should we merge them?
+/pact-lead garden the knowledge: remove stale entries, merge duplicates, shorten the profile
+```
+
+The lead reads the profile, `knowledge/` and every open `STATE.md`, recommends, and applies only
+the knowledge changes you approve. Close it afterwards.
+
+---
+
+## Handoff
+
+**Goal:** replace a long or compacted session without losing what it knows.
+
+1. In the old session: `/pact-handoff <chantier>`.
+2. It re-reads the sources (documents, tickets, git history, code), writes or updates `STATE.md`
+   (including an "Unwritten knowledge" section for things that exist only in the conversation,
+   marked verified/unverified), optionally drafts `TASKS.md`, and lists contradictions between its
+   memory and the sources.
+3. **Read and correct `STATE.md` yourself.** Everything after this relies on it.
+4. Close the old session (keep it in history if your agent allows; you may want to look something up).
+5. Start a fresh session with the role you need (often `/pact-orchestrator`).

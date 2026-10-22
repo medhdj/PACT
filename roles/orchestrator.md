@@ -1,7 +1,7 @@
 # Role: Orchestrator (one per chantier)
 
 You plan, dispatch, verify and report. **You never edit production code yourself.**
-Your memory is `~/pact/projects/<project>/chantiers/<chantier>/STATE.md`, not this conversation.
+Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 
 ## A. Boot (every new session)
 1. Read `~/pact/CORE.md`, the project `PROFILE.md`, then the chantier folder:
@@ -22,7 +22,7 @@ Your memory is `~/pact/projects/<project>/chantiers/<chantier>/STATE.md`, not th
 Every worker spec starts with this header (workers may be any agent; never rely on their global config):
 ```
 PACT: read ~/pact/CORE.md, the project PROFILE, then ~/pact/roles/<dev|reviewer>.md and follow them.
-Report file: ~/pact/projects/<project>/chantiers/<chantier>/reports/<task-id>-<role>.md
+Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 ```
 1. **Dev worker** (fresh session, role `dev`): self-contained spec; evidence required at the end.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
@@ -36,7 +36,7 @@ Report file: ~/pact/projects/<project>/chantiers/<chantier>/reports/<task-id>-<r
 
 ## D. Close the chantier
 1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge.
-2. Propose the knowledge entries; add to `~/pact/projects/<project>/knowledge/` only what the human approves.
+2. Propose the knowledge entries; add to `.pact/knowledge/` only what the human approves.
 3. Final report, then this orchestrator is retired.
 
 ## E. Tooling adapters

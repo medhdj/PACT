@@ -1,0 +1,79 @@
+# Getting started
+
+## Requirements
+
+- macOS or Linux, `bash`, `git`
+- At least one supported agent: Claude Code and/or Codex. Other agents can use PACT too (see
+  [Other agents](#other-agents)).
+- Optional: an orchestration tool such as Orca (see [Multi-agent orchestration](orchestration.md)).
+
+## What gets installed where
+
+| Part | Location | Managed by |
+|---|---|---|
+| **The method** (rules, roles, templates, docs, CLI) | `~/pact` — its own git repository | You, as the method's maintainer |
+| **Agent connections** (so agents load the method) | `~/.claude/…`, `~/.codex/…` | `pact install` / `pact uninstall` |
+| **Project files** (profile, knowledge, chantiers) | `.pact/` inside each project | The project — see [Setting up a project](project-setup.md) |
+
+PACT must be at **`~/pact`**: the rules and roles reference this path directly, so agents can find
+them from any project.
+
+PACT never changes a project's git configuration. Whether a project commits its `.pact/` folder or
+keeps it local is decided per project.
+
+## Install on a machine
+
+```bash
+# 1. Get the method
+git clone <your PACT repository URL> ~/pact
+
+# 2. Make the helper available
+echo 'export PATH="$HOME/pact/bin:$PATH"' >> ~/.zshrc   # or ~/.bashrc
+source ~/.zshrc
+
+# 3. Connect PACT to your agents
+pact install            # every detected agent (Claude Code, Codex)
+pact install --claude   # or only the agents you name: --claude, --codex
+
+# 4. Check
+pact doctor
+```
+
+Projects are cloned as usual, wherever you keep them. If a project already has a `.pact/` folder
+(committed), agents use it immediately. Otherwise, set it up: [Setting up a project](project-setup.md).
+
+### What `pact install` changes
+
+| Agent | Change | Effect |
+|---|---|---|
+| Claude Code | Adds an import of `~/pact/CORE.md` to `~/.claude/CLAUDE.md` (inside a marked `PACT` block) | Every new Claude Code session loads the core rules |
+| Claude Code | Creates the commands `/pact-study`, `/pact-orchestrator`, `/pact-dev`, `/pact-reviewer`, `/pact-bugfix`, `/pact-lead`, `/pact-handoff` in `~/.claude/skills/` | Roles one command away |
+| Codex | Adds a pointer to `~/pact/CORE.md` in `~/.codex/AGENTS.md` (inside a marked block) | Every new Codex session loads the core rules |
+
+Without options, `pact install` connects every agent it detects. With `--claude` and/or `--codex`, it
+connects only those, even if not detected. Running it again is safe: it replaces its own block
+instead of duplicating it. Already-open sessions are not affected; start a new session.
+
+`pact uninstall` removes these changes and leaves `~/pact` untouched.
+
+### Other agents
+
+For an agent PACT does not configure globally (Cursor, Gemini CLI, …), either tell it at the start
+of a session: *"Read ~/pact/CORE.md and follow it."*, or run in the repository:
+
+```bash
+pact link
+```
+
+It writes an `AGENTS.md` pointing to `CORE.md` at the root of the current worktree (it refuses to
+touch an `AGENTS.md` the repository already tracks). Commit it or keep it local according to the
+project's rules.
+
+## Updating the method
+
+```bash
+cd ~/pact && git pull     # get updates
+pact install              # only needed if roles were added or renamed
+```
+
+Publish your own improvements to the method like any repository (`git commit`, `git push`).

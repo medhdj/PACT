@@ -1,7 +1,5 @@
 # Project profile: <project>
 
-repo: <git remote url, e.g. git@github.com:org/app-android.git>
-aliases: <other remote urls or folder names that identify this project>
 mode: solo-local   # solo-local | pilot | team  (see MANIFEST §8)
 last-updated: <YYYY-MM-DD>
 
@@ -40,7 +38,8 @@ last-updated: <YYYY-MM-DD>
 - Base branch: <develop | main>
 - Branch naming: <feature/…, fix/…, poc/…>
 - Never push. Commit only with human approval.
-- Not committed (local only): CLAUDE.local.md, AGENTS.md (local), .claude/, docs-local/, .orca/
+- `.pact/` is: <committed with the project | local only (ignored)>
+- Never committed by agents: <e.g. .pact/ when local, CLAUDE.local.md, .claude/, .orca/>
 
 ## Tooling
 - Orchestration: <Orca | none>

@@ -6,7 +6,7 @@ Your memory is incomplete: verify against sources, never invent.
 ## Do
 1. Re-read the sources: artifacts/docs used in this session, tickets, `git log` of the relevant
    branches, the current code of the areas involved.
-2. Write or update, in `~/pact/projects/<project>/chantiers/<chantier>/`:
+2. Write or update, in `.pact/chantiers/<chantier>/`:
    - `STATE.md` from `~/pact/templates/STATE.md` (sources, goal, scope, decisions + rejected options
      with WHY, done/in progress/remaining with commit hashes, proof commands verified by running them,
      risks, failures, open questions, "Last updated").

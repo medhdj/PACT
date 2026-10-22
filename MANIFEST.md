@@ -35,12 +35,12 @@ three ideas:
 
 ```
 METHOD   (~/pact)                       generic, shareable, agent-agnostic
-  CORE.md, MANIFEST.md, roles/, templates/, adapters/
+  CORE.md, MANIFEST.md, roles/, templates/, bin/pact
         ↓ specialized by
-PROJECT  (~/pact/projects/<project>/)    one per codebase, confidential
+PROJECT  (<repo main checkout>/.pact/)  one per codebase, lives with the project
   PROFILE.md       stack, proof commands, module map, hot files, risk zones, conventions, git rules
   knowledge/       durable, curated: decisions, pitfalls, architecture notes
-  chantiers/<c>/   STATE.md, HANDOFF.md, TASKS.md, RETRO.md  — one folder per chantier
+  chantiers/<c>/   STATE.md, HANDOFF.md, TASKS.md, RETRO.md, reports/  — one folder per chantier
         ↓ executed as
 WORK     worktrees / branches / sessions   disposable
 ```
@@ -49,9 +49,10 @@ WORK     worktrees / branches / sessions   disposable
 The method says *what* must happen ("prove with tests"); the profile says *how* on this project
 (`./gradlew :feature-login:testDebugUnitTest`).
 
-Project data lives outside the repositories so it is shared by every worktree of the project and is
-never committed by accident. When a team adopts PACT, the project folder moves into the repository
-(`docs/` + `AGENTS.md`) and the PROFILE's git rules are updated.
+Project data lives with the project, in `.pact/` at the root of the repository's main checkout.
+Agents always resolve `.pact/` through the main checkout, so every worktree shares the same folder.
+Whether `.pact/` is committed is the project's decision, recorded in its PROFILE; PACT never changes
+a project's git configuration.
 
 ## 4. Work types and flows
 
@@ -122,8 +123,7 @@ estimated human time. The goal: less human time per change without more reverts.
 
 ## 8. Adoption path
 
-1. **Solo, local** (now): PACT in `~/pact`, nothing committed in team repos.
-2. **Pilot**: one project's PROFILE + knowledge moved into the repo (`AGENTS.md`, `docs/`, `REVIEW.md`),
-   reviewed by the team.
+1. **Solo, local**: `.pact/` kept out of the project's git; nothing committed in team repos.
+2. **Pilot**: one project commits its `.pact/` (profile, knowledge), reviewed by the team.
 3. **Team**: PR template (Testing / Risk / How to revert), CI-required checks, AI review on PRs,
    CODEOWNERS for risk zones, approval tiers.
