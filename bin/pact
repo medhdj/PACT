@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# PACT helper — install adapters, scaffold projects and chantiers, link worktrees.
+set -euo pipefail
+
+PACT_HOME="${PACT_HOME:-$HOME/pact}"
+ROLES="study orchestrator dev reviewer bugfix lead handoff"
+IMPORT_LINE="@~/pact/CORE.md"
+MARK_BEGIN="<!-- PACT:BEGIN -->"
+MARK_END="<!-- PACT:END -->"
+
+die() { echo "pact: $*" >&2; exit 1; }
+
+role_description() {
+  case "$1" in
+    study)        echo "PACT study role: investigate a question or future change, compare options, write the study and HANDOFF.md. No production code." ;;
+    orchestrator) echo "PACT orchestrator role: run a chantier (plan, dispatch dev and reviewer workers, check conformity, human gates, STATE.md as memory). Never edits code." ;;
+    dev)          echo "PACT dev worker role: implement one self-contained task with evidence (tests/build output)." ;;
+    reviewer)     echo "PACT reviewer role: fresh-context, read-only review of a diff with file:line findings and failure scenarios, no nits." ;;
+    bugfix)       echo "PACT bugfix role: fix one bug: reproduce with a failing test, smallest fix, fresh-context review." ;;
+    lead)         echo "PACT lead role: short-lived project-wide view across chantiers, priorities, conflicts, knowledge gardening." ;;
+    handoff)      echo "PACT handoff role: extract a long or compacted session's knowledge into STATE.md before replacing it with a fresh session." ;;
+  esac
+}
+
+# Remove the PACT block (between markers) from a file, in place.
+strip_block() {
+  local f="$1"
+  [ -f "$f" ] || return 0
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$f" > "$f.pact.tmp"
+  mv "$f.pact.tmp" "$f"
+}
+
+add_block() {
+  local f="$1" body="$2"
+  mkdir -p "$(dirname "$f")"
+  touch "$f"
+  strip_block "$f"
+  printf '%s\n%s\n%s\n' "$MARK_BEGIN" "$body" "$MARK_END" >> "$f"
+}
+
+cmd_install() {
+  local skills="$HOME/.claude/skills"
+  for role in $ROLES; do
+    mkdir -p "$skills/pact-$role"
+    cat > "$skills/pact-$role/SKILL.md" <<EOF
+---
+name: pact-$role
+description: $(role_description "$role")
+---
+
+Read \`~/pact/CORE.md\` (including §0, the project PROFILE), then \`~/pact/roles/$role.md\`, and follow them.
+
+Context from the human: \$ARGUMENTS
+EOF
+  done
+  add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
+  echo "Claude Code: skills pact-{${ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
+
+  if [ -d "$HOME/.codex" ] || [ "${1:-}" = "--codex" ]; then
+    add_block "$HOME/.codex/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile)."
+    echo "Codex: PACT pointer added to ~/.codex/AGENTS.md"
+  fi
+}
+
+cmd_uninstall() {
+  for role in $ROLES; do rm -rf "$HOME/.claude/skills/pact-$role"; done
+  strip_block "$HOME/.claude/CLAUDE.md"
+  strip_block "$HOME/.codex/AGENTS.md"
+  echo "PACT adapters removed (your ~/pact files are untouched)."
+}
+
+cmd_new_project() {
+  local name="${1:-}" repo=""
+  [ -n "$name" ] || die "usage: pact new-project <name> [--repo <git remote url>]"
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --repo) repo="${2:-}"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  if [ -z "$repo" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+    repo="$(git remote get-url origin 2>/dev/null || true)"
+  fi
+  local dir="$PACT_HOME/projects/$name"
+  [ -e "$dir" ] && die "$dir already exists"
+  mkdir -p "$dir/knowledge" "$dir/chantiers"
+  sed -e "s|<project>|$name|g" -e "s|<git remote url, e.g. git@github.com:org/app-android.git>|${repo:-<git remote url>}|" \
+      -e "s|<YYYY-MM-DD>|$(date +%F)|" "$PACT_HOME/templates/PROFILE.md" > "$dir/PROFILE.md"
+  cp "$PACT_HOME/templates/knowledge/"*.md "$dir/knowledge/"
+  (cd "$dir" && git init -q && git add -A && git commit -qm "PACT project $name: initial profile")
+  echo "Created $dir (own git repo). Next: fill PROFILE.md — or ask an agent: 'fill ~/pact/projects/$name/PROFILE.md from this repository'."
+}
+
+cmd_new_chantier() {
+  local project="${1:-}" chantier="${2:-}"
+  [ -n "$project" ] && [ -n "$chantier" ] || die "usage: pact new-chantier <project> <chantier>"
+  local pdir="$PACT_HOME/projects/$project"
+  [ -d "$pdir" ] || die "unknown project $project"
+  local dir="$pdir/chantiers/$chantier"
+  [ -e "$dir" ] && die "$dir already exists"
+  mkdir -p "$dir"
+  sed -e "s|<chantier>|$chantier|g" -e "s|<YYYY-MM-DD HH:MM>|$(date '+%F %H:%M')|" "$PACT_HOME/templates/STATE.md" > "$dir/STATE.md"
+  echo "Created $dir/STATE.md"
+}
+
+# For agents without a global config: drop a local, git-excluded AGENTS.md in the current worktree.
+cmd_link() {
+  git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+  local top; top="$(git rev-parse --show-toplevel)"
+  if git ls-files --error-unmatch "$top/AGENTS.md" >/dev/null 2>&1; then
+    die "AGENTS.md is tracked by this repo; not touching it. Point your agent to ~/pact/CORE.md manually."
+  fi
+  add_block "$top/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile)."
+  local exclude; exclude="$(git rev-parse --git-common-dir)/info/exclude"
+  grep -qxF "AGENTS.md" "$exclude" 2>/dev/null || echo "AGENTS.md" >> "$exclude"
+  echo "Linked $top/AGENTS.md (excluded from git)."
+}
+
+cmd_doctor() {
+  echo "PACT_HOME: $PACT_HOME"
+  [ -f "$HOME/.claude/CLAUDE.md" ] && grep -qF "$IMPORT_LINE" "$HOME/.claude/CLAUDE.md" \
+    && echo "Claude Code: CORE imported" || echo "Claude Code: NOT installed (run: pact install)"
+  if git rev-parse --git-dir >/dev/null 2>&1; then
+    local id; id="$(git remote get-url origin 2>/dev/null || basename "$(git rev-parse --show-toplevel)")"
+    local match; match="$(grep -lF "$id" "$PACT_HOME"/projects/*/PROFILE.md 2>/dev/null || true)"
+    echo "Repo: $id"
+    echo "Profile: ${match:-none (run: pact new-project <name>)}"
+  fi
+}
+
+case "${1:-}" in
+  install)      shift; cmd_install "$@" ;;
+  uninstall)    cmd_uninstall ;;
+  new-project)  shift; cmd_new_project "$@" ;;
+  new-chantier) shift; cmd_new_chantier "$@" ;;
+  link)         cmd_link ;;
+  doctor)       cmd_doctor ;;
+  *) cat <<EOF
+usage: pact <command>
+  install [--codex]                       install Claude Code skills + CORE import (and Codex pointer)
+  uninstall                               remove the adapters
+  new-project <name> [--repo <url>]       scaffold ~/pact/projects/<name>
+  new-chantier <project> <chantier>       scaffold a chantier folder with STATE.md
+  link                                    local AGENTS.md in this worktree (for other agents)
+  doctor                                  show install status and the detected project
+EOF
+  ;;
+esac

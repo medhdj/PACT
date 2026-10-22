@@ -1,0 +1,129 @@
+# PACT — Manifest
+
+**Plan → Act → Check → Trace.** A method for building software with AI agents that is independent of
+the agent (Claude Code, Codex, Cursor, …), the orchestration tool (Orca or none) and the project.
+
+## 1. Why
+
+Agents write code fast. The bottlenecks move to: the quality of what agents are told, the quality of
+what humans review, and knowledge that silently degrades in long conversations. PACT answers with
+three ideas:
+
+- **Agents are disposable, knowledge is durable.** Knowledge lives in files any fresh agent can read.
+- **Verification beats inspection.** Agents prove their work; humans read evidence and decide.
+- **Humans spend attention where risk is.** Plans, risky code, and final ownership.
+
+## 2. Principles (and where they come from)
+
+| # | Principle | Inspired by |
+|---|---|---|
+| 1 | Memory lives in files, not in the conversation | Anthropic (context engineering, long-running harnesses), Manus, OpenAI |
+| 2 | A short map, not an encyclopedia: the entry file points to deeper docs | OpenAI (`AGENTS.md` as a table of contents) |
+| 3 | The agent restates its goal: the state file is rewritten as work progresses | Manus (`todo.md` recitation) |
+| 4 | Failures stay visible: tried / failed / why | Manus |
+| 5 | A plan is approved before code is written | OpenAI (execution plans), spec-driven development |
+| 6 | Prove, don't claim | Anthropic (verification), Claude Code team |
+| 7 | Review with a fresh context, filtered for signal, capped in rounds | Anthropic (code review at Anthropic) |
+| 8 | Parallelize only independent work; one writer per task | Anthropic (multi-agent research), Cognition |
+| 9 | One task = one isolated environment = one change set | Codex, Copilot coding agent, Jules |
+| 10 | Disposable agents: one orchestrator per chantier, closed at the end | Industry consensus |
+| 11 | Distill knowledge at the end of work, garden it periodically | OpenAI (doc gardening) |
+| 12 | Human approval scales with risk; a human owns every change | Anthropic |
+| 13 | Measure: review rounds, reverts, human time | Anthropic |
+
+## 3. The three layers
+
+```
+METHOD   (~/pact)                       generic, shareable, agent-agnostic
+  CORE.md, MANIFEST.md, roles/, templates/, adapters/
+        ↓ specialized by
+PROJECT  (~/pact/projects/<project>/)    one per codebase, confidential
+  PROFILE.md       stack, proof commands, module map, hot files, risk zones, conventions, git rules
+  knowledge/       durable, curated: decisions, pitfalls, architecture notes
+  chantiers/<c>/   STATE.md, HANDOFF.md, TASKS.md, RETRO.md  — one folder per chantier
+        ↓ executed as
+WORK     worktrees / branches / sessions   disposable
+```
+
+**Precedence:** explicit human instruction > project PROFILE > CORE/MANIFEST > agent defaults.
+The method says *what* must happen ("prove with tests"); the profile says *how* on this project
+(`./gradlew :feature-login:testDebugUnitTest`).
+
+Project data lives outside the repositories so it is shared by every worktree of the project and is
+never committed by accident. When a team adopts PACT, the project folder moves into the repository
+(`docs/` + `AGENTS.md`) and the PROFILE's git rules are updated.
+
+## 4. Work types and flows
+
+| Work | Shape | Roles |
+|---|---|---|
+| **Study** | 1 session → study artifact + `HANDOFF.md` | study |
+| **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, reviewer |
+| **Bug / small change** | 1 worktree, 1 session | bugfix (+ reviewer via fresh context) |
+| **Cross-chantier decision** | 1 short-lived session | lead |
+| **Session too long / compacted** | extract knowledge, then restart fresh | handoff |
+
+### Chantier flow
+```
+Study ─▶ HANDOFF.md ─▶ Orchestrator boot (reads STATE/HANDOFF, checks freshness) ─▶ human check
+  ─▶ Plan (tasks + deps + waves) ─▶ HUMAN GATE
+  ─▶ per task: Dev (evidence) ─▶ Conformity check (orchestrator) ─▶ Reviewer (fresh) ─▶ fixes ─▶ HUMAN GATE
+  ─▶ end: RETRO.md ─▶ distilled into knowledge/ (human-reviewed) ─▶ orchestrator closed
+```
+
+### Bug flow
+```
+Reproduce with a failing test (show it fail) ─▶ smallest fix (show it pass + suite green)
+  ─▶ fresh-context review ─▶ HUMAN GATE
+```
+
+## 5. Rules of the game
+
+**Plans.** Every task in a plan states: Target, Change, Constraints (do-not-touch), Ownership,
+Observable acceptance (exact commands). Real dependencies only.
+
+**Parallelism.** Start with waves of 1–2 workers, max 3 on a laptop. Tasks touching the PROFILE's
+hot files are serialized. Shared resources (ports, local DB, emulator, build daemons) are planned.
+
+**Convergence.** Max 3 dev↔checker rounds before escalating to the human. After the first review,
+re-review only the new diff. Fix the *class* of a problem, not one instance. Never repeat a finding.
+
+**Review signal.** Findings need file:line evidence and a concrete failure scenario. No style nits
+(linters do that). Tags: Important / Nit / Pre-existing. Every finding is fixed or answered with a reason.
+
+**Human gates by risk** (the PROFILE lists risk zones):
+
+| Risk | Examples | Human |
+|---|---|---|
+| Low | docs, copy, tests only, flagged additive code | checks evidence, approves |
+| Normal | ordinary product code | reads the diff and findings |
+| Sensitive | auth, payment, data, security, CI, release, migrations of persisted data | reads line by line; a second human once in team mode |
+
+An agent's approval never replaces a human's. The human who launched the work owns the outcome.
+
+**Git.** Agents never push. Commits only with human approval, on the task branch. PACT/agent files
+are never committed unless the PROFILE says the project adopted them.
+
+## 6. Knowledge lifecycle
+
+1. **Capture** during work: STATE.md (current truth), failures included.
+2. **Distill** at the end of a chantier: RETRO.md lists candidate knowledge; the human approves what
+   enters `knowledge/` (decisions, pitfalls, conventions, module notes). Not a copy of STATE.md.
+3. **Garden** periodically: a lead session checks `knowledge/` against the code, removes stale
+   entries, merges duplicates, keeps PROFILE.md short.
+
+Quality test: **a fresh agent can resume any chantier in two minutes from the files alone.**
+If it cannot, fix the files, not the prompt.
+
+## 7. Metrics (keep it light)
+
+Per chantier, in RETRO.md: tasks done, average review rounds, escalations, reverts/bugs found later,
+estimated human time. The goal: less human time per change without more reverts.
+
+## 8. Adoption path
+
+1. **Solo, local** (now): PACT in `~/pact`, nothing committed in team repos.
+2. **Pilot**: one project's PROFILE + knowledge moved into the repo (`AGENTS.md`, `docs/`, `REVIEW.md`),
+   reviewed by the team.
+3. **Team**: PR template (Testing / Risk / How to revert), CI-required checks, AI review on PRs,
+   CODEOWNERS for risk zones, approval tiers.
