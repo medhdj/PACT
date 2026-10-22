@@ -38,7 +38,35 @@ add_block() {
   printf '%s\n%s\n%s\n' "$MARK_BEGIN" "$body" "$MARK_END" >> "$f"
 }
 
+has_agent() {
+  case "$1" in
+    claude) [ -d "$HOME/.claude" ] || command -v claude >/dev/null 2>&1 ;;
+    codex)  [ -d "$HOME/.codex" ]  || command -v codex  >/dev/null 2>&1 ;;
+  esac
+}
+
+# No flag: every detected agent. --claude / --codex: only those (installed even if not detected).
 cmd_install() {
+  local want_claude="" want_codex="" explicit=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --claude) want_claude=1; explicit=1 ;;
+      --codex)  want_codex=1;  explicit=1 ;;
+      *) die "unknown option $1 (use --claude and/or --codex)" ;;
+    esac
+    shift
+  done
+  if [ -z "$explicit" ]; then
+    has_agent claude && want_claude=1
+    has_agent codex  && want_codex=1
+  fi
+  [ -n "$want_claude$want_codex" ] || die "no known agent detected; use --claude or --codex"
+  [ -n "$want_claude" ] && install_claude
+  [ -n "$want_codex" ]  && install_codex
+  return 0
+}
+
+install_claude() {
   local skills="$HOME/.claude/skills"
   for role in $ROLES; do
     mkdir -p "$skills/pact-$role"
@@ -55,11 +83,11 @@ EOF
   done
   add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
   echo "Claude Code: skills pact-{${ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
+}
 
-  if [ -d "$HOME/.codex" ] || [ "${1:-}" = "--codex" ]; then
-    add_block "$HOME/.codex/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile)."
-    echo "Codex: PACT pointer added to ~/.codex/AGENTS.md"
-  fi
+install_codex() {
+  add_block "$HOME/.codex/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile). Roles: ~/pact/roles/<role>.md."
+  echo "Codex: PACT pointer added to ~/.codex/AGENTS.md"
 }
 
 cmd_uninstall() {
@@ -138,7 +166,7 @@ case "${1:-}" in
   doctor)       cmd_doctor ;;
   *) cat <<EOF
 usage: pact <command>
-  install [--codex]                       install Claude Code skills + CORE import (and Codex pointer)
+  install [--claude] [--codex]            install for detected agents (or only the ones given)
   uninstall                               remove the adapters
   new-project <name> [--repo <url>]       scaffold ~/pact/projects/<name>
   new-chantier <project> <chantier>       scaffold a chantier folder with STATE.md

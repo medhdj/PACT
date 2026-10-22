@@ -15,8 +15,8 @@ projects/      one folder per project (PROFILE + knowledge + chantiers) — git-
 
 ## Setup (once per machine)
 ```bash
-~/pact/bin/pact install          # Claude Code: pact-* skills + CORE imported in ~/.claude/CLAUDE.md
-~/pact/bin/pact install --codex  # also Codex (~/.codex/AGENTS.md)
+~/pact/bin/pact install            # every detected agent (Claude Code, Codex)
+~/pact/bin/pact install --claude   # only the agents you name (--claude, --codex)
 ```
 Other agents (Cursor, Gemini CLI, …): run `~/pact/bin/pact link` in a worktree to drop a
 git-excluded `AGENTS.md` that points to CORE.
