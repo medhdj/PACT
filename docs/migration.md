@@ -53,14 +53,32 @@ instructions allow agents to commit, PACT says "only with approval"), decide whi
 *this* project and write it in the profile: the profile has precedence over the generic PACT rules.
 Do not leave two contradictory rules for agents to choose from.
 
-A helpful prompt:
+Look in **every worktree**, not only the main checkout: features often keep notes in their own
+worktree, or in unexpected places. A helpful prompt:
 
 ```
-Read ~/pact/CORE.md, .pact/PROFILE.md and every agent instruction file in this repository
-(CLAUDE.md, AGENTS.md, CLAUDE.local.md, .cursor/rules, REVIEW.md, …).
-List: (1) project facts missing from the profile, (2) rules that contradict PACT or the profile,
-(3) content duplicated between files. Propose changes; do not apply them.
+Read ~/pact/CORE.md and .pact/PROFILE.md.
+Then run `git worktree list` and, in the main checkout and EVERY worktree listed, read the agent
+instruction and note files: CLAUDE.md, CLAUDE.local.md, AGENTS.md, REVIEW.md, docs-local/*,
+.claude/ (commands, skills, settings), .cursor/rules. Also check your agent's personal commands or
+skills that mention this project.
+For each finding, classify it:
+(1) project-wide fact missing from the profile or .pact/knowledge/ → propose where it goes;
+(2) rule that contradicts PACT or the profile → propose which one wins;
+(3) duplicated content → propose the single place it should live;
+(4) chantier-specific content (state, decisions, tasks of one feature) → do NOT move it;
+    list it as "chantier to migrate": worktree, branch, files, one-line summary.
+Also list untracked files that are not ignored, without opening them if they may hold secrets.
+Note which files are tracked by git (team files: never modify) vs local.
+Propose changes; don't apply any.
 ```
+
+Category (4) gives you the list of chantiers for [step 5](#5-migrate-chantiers-in-progress).
+Finished features need no chantier: keep their useful lessons in `knowledge/`, then clean up.
+
+**Secrets.** Treat this pass as a secrets audit too. Untracked files that are not ignored (keys,
+keystores, tokens, credentials) are one `git add -A` away from a commit: ignore them immediately,
+never let an agent print them, and move them out of the repository.
 
 ## 4. Bring existing knowledge into `.pact/knowledge/`
 
@@ -117,13 +135,24 @@ If workers are currently running (for example an Orca Run):
 - The new orchestrator's boot step reconciles `STATE.md` with the tool's live state and picks up
   the running workers' results.
 
-### 5.5 Switch to the new orchestrator
+### 5.5 Make every worktree self-sufficient
+
+The handoff often reveals that something works in one worktree only: a local build setting, a
+proxy or certificate workaround, a generated file copied by hand. Workers created in new worktrees
+will fail on it. Move machine-specific settings to user-level configuration (for Gradle,
+`~/.gradle/gradle.properties`; for npm, `~/.npmrc`; …) and project setup to the worktree setup
+script, then record the fix in `knowledge/pitfalls.md` and the profile's environment section.
+
+### 5.6 Switch to the new orchestrator
 
 1. Close the old session (keep it in history if your agent allows; you may want to look something up).
 2. Start a new session in the chantier's worktree: `/pact-orchestrator <chantier>`.
-3. Check its boot summary against your understanding. If it is wrong, fix `STATE.md`, not just the
+3. If you use an orchestration tool, have the orchestrator confirm it can drive it from this session
+   before planning (for Orca: `orca status --json` shows orchestration available and a
+   `caller.orcaSessionId`). If not, start the orchestrator from the tool's own terminal.
+4. Check its boot summary against your understanding. If it is wrong, fix `STATE.md`, not just the
    chat.
-4. Once the first tasks run well, delete the old notes or state files that `STATE.md` replaced, so
+5. Once the first tasks run well, delete the old notes or state files that `STATE.md` replaced, so
    no agent reads two versions of the truth.
 
 ## 6. Replace custom prompts and commands
@@ -163,9 +192,11 @@ If an answer is wrong or missing, fix the corresponding file, then ask again in 
 
 - [ ] `pact install` done; old sessions closed
 - [ ] `.pact/` created; `PROFILE.md` filled and reviewed; git decision recorded
-- [ ] Existing agent instruction files reconciled; no contradictory rules left
+- [ ] Existing agent instruction files reconciled across all worktrees; no contradictory rules left
+- [ ] Untracked secrets ignored and moved out of the repository
 - [ ] Existing knowledge linked or distilled into `.pact/knowledge/`
 - [ ] Each chantier in progress: `STATE.md` consolidated and reviewed; running workers recorded
+- [ ] Every worktree builds on its own (no hand-copied local settings)
 - [ ] Old notes, state files and custom commands removed once replaced
 - [ ] Fresh-agent check passed
 
