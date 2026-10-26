@@ -107,6 +107,7 @@ Because the lookup goes through the main checkout, every worktree of the reposit
 | **orchestrator** | Run a chantier: plan, launch workers, check conformity, report | No |
 | **dev** | Implement one task with proof | Yes |
 | **reviewer** | Review a diff with fresh context, read-only | No |
+| **feature** | Deliver one small feature ticket: approved mini-spec, code with tests, review | Yes |
 | **bugfix** | Fix one bug: failing test first, smallest fix, review | Yes |
 | **lead** | Short-lived project-wide view; knowledge gardening | No |
 | **handoff** | Extract a long session's knowledge into files before replacing it | No |

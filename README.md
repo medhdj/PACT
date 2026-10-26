@@ -8,7 +8,7 @@ of the agent, the orchestration tool and the project.
 ```
 CORE.md        always-on rules, loaded by every agent (short)
 MANIFEST.md    the full method on one page
-roles/         playbooks: study, orchestrator, dev, reviewer, bugfix, lead, handoff
+roles/         playbooks: study, orchestrator, dev, reviewer, feature, bugfix, lead, handoff
 templates/     PROFILE, STATE, HANDOFF, TASKS, RETRO, knowledge/*
 docs/          documentation
 bin/pact       helper CLI
@@ -35,6 +35,7 @@ pact doctor
 |---|---|
 | Study a topic | `/pact-study <topic>` |
 | Run a chantier | `/pact-orchestrator <chantier>` |
+| Deliver a small feature ticket (one task) | `/pact-feature <ticket or description>` |
 | Fix a bug | `/pact-bugfix <ticket or description>` |
 | Review a diff | `/pact-reviewer <what to review>` |
 | Project-wide view or knowledge gardening | `/pact-lead <question>` |

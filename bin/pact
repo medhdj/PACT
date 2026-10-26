@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PACT_HOME="${PACT_HOME:-$HOME/pact}"
-ROLES="study orchestrator dev reviewer bugfix lead handoff"
+ROLES="study orchestrator dev reviewer feature bugfix lead handoff"
 IMPORT_LINE="@~/pact/CORE.md"
 MARK_BEGIN="<!-- PACT:BEGIN -->"
 MARK_END="<!-- PACT:END -->"
@@ -16,6 +16,7 @@ role_description() {
     orchestrator) echo "PACT orchestrator role: run a chantier (plan, dispatch dev and reviewer workers, check conformity, human gates, STATE.md as memory). Never edits code." ;;
     dev)          echo "PACT dev worker role: implement one self-contained task with evidence (tests/build output)." ;;
     reviewer)     echo "PACT reviewer role: fresh-context, read-only review of a diff with file:line findings and failure scenarios, no nits." ;;
+    feature)      echo "PACT feature role: deliver one small feature ticket in one session: mini-spec approved by the human, smallest diff with tests, evidence, fresh-context review." ;;
     bugfix)       echo "PACT bugfix role: fix one bug: reproduce with a failing test, smallest fix, fresh-context review." ;;
     lead)         echo "PACT lead role: short-lived project-wide view across chantiers, priorities, conflicts, knowledge gardening." ;;
     handoff)      echo "PACT handoff role: extract a long or compacted session's knowledge into STATE.md before replacing it with a fresh session." ;;

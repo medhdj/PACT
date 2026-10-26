@@ -9,7 +9,8 @@ Which workflow?
 |---|---|
 | "Should we…?", "How would we…?" | [Study](#study) |
 | An epic, a migration, a feature spanning several tasks | [Chantier](#chantier) |
-| A bug or a small, well-understood change | [Bug fix](#bug-fix) |
+| A feature ticket that fits in one task | [Feature](#feature) |
+| A bug | [Bug fix](#bug-fix) |
 | A diff that needs an independent look | [Review](#review) |
 | A question across several chantiers, or knowledge cleanup | [Lead](#lead) |
 | A session that got long or was compacted | [Handoff](#handoff) |
@@ -76,6 +77,37 @@ How workers are launched (by Orca, another tool, or by you) is described in
 ### Resuming after a restart
 Open a new session and run `/pact-orchestrator login-migration` again. The boot stage
 rebuilds everything from `STATE.md` and from the orchestration tool's live state.
+
+---
+
+## Feature
+
+**Goal:** deliver one feature ticket that fits in a single task, without the overhead of a chantier.
+
+**Feature or chantier?** If you cannot write the acceptance criteria in a few lines, or the ticket
+spans several modules, touches hot files or a risk zone, or splits into several tasks, use a
+[chantier](#chantier). The feature role checks this itself and proposes a chantier when needed.
+
+1. Create a worktree with a branch for the ticket, from the right base branch (the development
+   branch, or an epic branch if your team uses them). With Orca, create the worktree from that base;
+   by hand:
+   ```bash
+   git fetch
+   git worktree add -b <ticket-branch> <folder> origin/<base-branch>
+   ```
+2. Start a session in it: `/pact-feature <ticket or description>`.
+3. The agent reads the profile, the ticket and the code, then writes a **mini-spec** (target,
+   change, constraints, ownership, acceptance) and lists open questions. **You approve or amend
+   it**; nothing is edited before that.
+4. It implements the smallest diff that meets the acceptance criteria, with tests for the new
+   behavior, and shows the output of the acceptance and proof commands.
+5. It gets a fresh-context review, using the mini-spec as intent.
+6. It reports changes, evidence, deviations, review outcome and risk level, then waits for you.
+7. You read according to risk, commit, push and open the pull request. Delete the worktree after
+   the merge.
+
+If the ticket needs an investigation first, run a [study](#study) and pass its `HANDOFF.md` to
+`/pact-feature`.
 
 ---
 

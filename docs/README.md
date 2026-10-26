@@ -40,7 +40,7 @@ the background.
 |---|---|
 | **Agent** | An AI coding assistant running in a terminal or IDE (Claude Code, Codex, …). |
 | **Session** | One conversation with an agent. Sessions are disposable. |
-| **Role** | A playbook an agent follows for one kind of work: study, orchestrator, dev, reviewer, bugfix, lead, handoff. |
+| **Role** | A playbook an agent follows for one kind of work: study, orchestrator, dev, reviewer, feature, bugfix, lead, handoff. |
 | **Project** | A codebase. Its PACT files live in a `.pact/` folder at its root: profile, knowledge, chantiers. |
 | **Profile** | `PROFILE.md`: the one-page description of a project an agent needs to work on it. |
 | **Knowledge** | Durable, human-approved facts about a project: decisions, pitfalls, review rules. |

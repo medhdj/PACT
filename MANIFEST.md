@@ -60,7 +60,8 @@ a project's git configuration.
 |---|---|---|
 | **Study** | 1 session → study artifact + `HANDOFF.md` | study |
 | **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, reviewer |
-| **Bug / small change** | 1 worktree, 1 session | bugfix (+ reviewer via fresh context) |
+| **Small feature** (one task) | 1 worktree, 1 session | feature (+ reviewer via fresh context) |
+| **Bug** | 1 worktree, 1 session | bugfix (+ reviewer via fresh context) |
 | **Cross-chantier decision** | 1 short-lived session | lead |
 | **Session too long / compacted** | extract knowledge, then restart fresh | handoff |
 

@@ -10,7 +10,7 @@
 ├── docs/                       this documentation
 ├── roles/                      role playbooks
 │   ├── study.md  orchestrator.md  dev.md  reviewer.md
-│   └── bugfix.md lead.md handoff.md
+│   └── feature.md bugfix.md lead.md handoff.md
 ├── templates/                  copied by `pact init` and `pact new-chantier`
 │   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
@@ -79,6 +79,7 @@ Unwritten knowledge (verified/unverified) · Last updated · Status.
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | `/pact-dev <spec>` | A task spec | Code + report | Yes |
 | reviewer | `/pact-reviewer <what>` | A diff + intent | Findings report | No |
+| feature | `/pact-feature <ticket>` | A small feature ticket | Mini-spec, code + tests, report | Yes |
 | bugfix | `/pact-bugfix <bug>` | A bug | Failing test, fix, report | Yes |
 | lead | `/pact-lead <question>` | Profile, knowledge, open states | Recommendations, gardening | No |
 | handoff | `/pact-handoff <chantier>` | A long session | `STATE.md` (+ draft `TASKS.md`) | No |

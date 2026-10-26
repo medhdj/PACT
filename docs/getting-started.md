@@ -47,7 +47,7 @@ Projects are cloned as usual, wherever you keep them. If a project already has a
 | Agent | Change | Effect |
 |---|---|---|
 | Claude Code | Adds an import of `~/pact/CORE.md` to `~/.claude/CLAUDE.md` (inside a marked `PACT` block) | Every new Claude Code session loads the core rules |
-| Claude Code | Creates the commands `/pact-study`, `/pact-orchestrator`, `/pact-dev`, `/pact-reviewer`, `/pact-bugfix`, `/pact-lead`, `/pact-handoff` in `~/.claude/skills/` | Roles one command away |
+| Claude Code | Creates the commands `/pact-study`, `/pact-orchestrator`, `/pact-dev`, `/pact-reviewer`, `/pact-feature`, `/pact-bugfix`, `/pact-lead`, `/pact-handoff` in `~/.claude/skills/` | Roles one command away |
 | Codex | Adds a pointer to `~/pact/CORE.md` in `~/.codex/AGENTS.md` (inside a marked block) | Every new Codex session loads the core rules |
 
 Without options, `pact install` connects every agent it detects. With `--claude` and/or `--codex`, it

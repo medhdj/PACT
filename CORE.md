@@ -35,5 +35,5 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
 7. **Git safety.** Never push. Never commit without human approval. Follow the PROFILE's git rules,
    including which files must never be committed (often `.pact/` and agent files in solo use).
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.
-9. **Roles.** When asked to act as a role (study, orchestrator, dev, reviewer, bugfix, lead, handoff),
+9. **Roles.** When asked to act as a role (study, orchestrator, dev, reviewer, feature, bugfix, lead, handoff),
    read `~/pact/roles/<role>.md` and follow it.
