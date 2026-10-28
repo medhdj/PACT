@@ -11,6 +11,7 @@
 ├── roles/                      role playbooks
 │   ├── study.md  orchestrator.md  dev.md  reviewer.md
 │   └── feature.md bugfix.md lead.md handoff.md
+├── adapters/                   orchestration tools: contract, orca.md, manual.md
 ├── templates/                  copied by `pact init` and `pact new-chantier`
 │   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
@@ -31,6 +32,7 @@
 | `CORE.md` | Method maintainer | Every agent, every session | The rules that always apply; how to find the project profile |
 | `MANIFEST.md` | Method maintainer | Humans, agents on demand | The full method on one page |
 | `roles/<role>.md` | Method maintainer | The agent playing the role | Step-by-step playbook |
+| `adapters/<tool>.md` | Method maintainer | The orchestrator | How to drive one orchestration tool (see `adapters/README.md`) |
 | `PROFILE.md` | Human (agent drafts) | Every agent on the project | Stack, proof commands, module map, hot files, risk zones, conventions, git rules |
 | `knowledge/*.md` | Human approves; lead and retros propose | Agents as needed | Durable decisions, pitfalls, review rules |
 | `STATE.md` | Orchestrator / handoff | Orchestrator, lead, human | Current truth of a chantier |

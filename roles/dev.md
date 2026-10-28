@@ -12,8 +12,9 @@ Acceptance).
 5. Prove it: run the acceptance commands and the relevant PROFILE proof commands; keep the output.
 6. Finish with a report: what changed (files), evidence (command + result), deviations from the spec,
    open points. Write it to the report file named in the spec (if any).
-   If dispatched by Orca: the injected preamble is authoritative for the lifecycle. Send `worker_done`
-   exactly once with the short summary it asks for, `--files-modified`, and `--report-path <report file>`.
+   If dispatched by an orchestration tool, its injected instructions are authoritative for the
+   lifecycle: report completion exactly once as they say, with an explicit outcome, the files
+   modified and the report file path when the tool supports them.
 
 ## Don't
 - Don't touch files outside Ownership, especially hot files, without approval.

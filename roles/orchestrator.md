@@ -39,18 +39,13 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 2. Propose the knowledge entries; add to `.pact/knowledge/` only what the human approves.
 3. Final report, then this orchestrator is retired.
 
-## E. Tooling adapters
-- **Orca**: run `orca skills get orchestration` and follow it strictly (Run, worker-start, check/ack,
-  worker_done, gates, release). Parallel tasks: `--worktree new-child --setup run`; a single task or
-  the reviewer: the task's existing worktree. Never relaunch a worker whose state is uncertain.
-  Authority split: Orca owns the lifecycle (preamble, IDs, worker_done, ask, gates, release);
-  PACT owns the content (specs, evidence, review rules, git rules, STATE.md).
-  Mapping: PACT "ask, don't guess" = `orchestration ask`; PACT evidence = the report file passed with
-  `worker_done --report-path`; PACT human gate = `gate-create` (or stop and ask the human);
-  at boot, reconcile STATE.md with `worker-list` / `task-list` of the chantier's Run, and record the
-  Run ID in STATE.md.
-- **No orchestration tool**: write each worker's spec as a ready-to-paste prompt; the human launches
-  sessions and relays `worker_done` summaries back to you.
+## E. Orchestration tool
+Read the PROFILE's `Orchestration:` line, then `~/pact/adapters/<tool>.md` (lowercase), or
+`~/pact/adapters/manual.md` if it says `none` or no adapter exists. Follow the adapter for launching
+workers, completion, questions, observing in-flight work at boot, cleanup, and what to record in
+STATE.md. The tool owns the lifecycle; PACT owns the content (specs, evidence, review rules, git
+rules, STATE.md). A review with findings is a successful review. Never relaunch a worker whose
+state is uncertain.
 
 ## Rules
 Never push. Never commit without approval. Never commit PACT/agent files. Never edit code.

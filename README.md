@@ -9,6 +9,7 @@ of the agent, the orchestration tool and the project.
 CORE.md        always-on rules, loaded by every agent (short)
 MANIFEST.md    the full method on one page
 roles/         playbooks: study, orchestrator, dev, reviewer, feature, bugfix, lead, handoff
+adapters/      orchestration tools: orca, manual (contract in adapters/README.md)
 templates/     PROFILE, STATE, HANDOFF, TASKS, RETRO, knowledge/*
 docs/          documentation
 bin/pact       helper CLI

@@ -6,7 +6,7 @@ such a tool.
 
 ## Responsibilities
 
-| | PACT | Orchestration tool (e.g. Orca) |
+| | PACT | Orchestration tool (Orca, …) |
 |---|---|---|
 | Owns | Roles, task specs, evidence, review rules, git rules, human gates | Terminals, worktrees, agent launch, messages, task and attempt lifecycle |
 | Truth | **Durable**: `STATE.md`, `TASKS.md`, reports, `knowledge/` | **Live**: which worker runs, which attempt is current, pending messages |
@@ -60,50 +60,54 @@ Task T3 — Move token storage to the new auth module
 Workers write their full report (files changed, commands run with output, deviations, open points)
 to the report file. The completion message sent through the tool stays short and points to it.
 
-## With Orca
+## Adapters: connecting a tool
+
+The orchestrator role does not hard-code any tool. The project profile names one
+(`Orchestration: orca`, `none`, …) and the orchestrator reads the matching adapter in
+`~/pact/adapters/`:
+
+| Adapter | For |
+|---|---|
+| `adapters/README.md` | The contract every adapter fulfils, and how to add one |
+| `adapters/orca.md` | [Orca](https://www.onorca.dev/docs) |
+| `adapters/manual.md` | No tool: you launch sessions and relay results |
+
+An adapter answers six questions: how to **launch** a worker (new worktree, or the dev's worktree
+for the reviewer), how to know it **completed** and where its report is, how a blocked worker
+**asks** a question, how to **observe** in-flight work at boot, how to **clean up**, and what
+**identity** to record in `STATE.md` to find the work again. When a tool lacks one capability, the
+manual fallback is used for that capability only.
+
+Adapters map concepts; they do not copy a tool's commands. A tool that ships its own guide (Orca:
+`orca skills get orchestration`) is loaded first, so tool updates rarely require a PACT change.
+
+### Orca
 
 [Orca](https://www.onorca.dev/docs) is a desktop environment for running coding agents in parallel
-worktrees. Its orchestration feature (experimental; enable it in Settings → Experimental) provides
-Runs, Tasks, Dispatches, an inbox, `worker_done` messages, blocking questions and decision gates.
-
-PACT does **not** copy Orca's commands. The orchestrator role tells the agent to load the guide that
-ships with the installed Orca version:
-
-```bash
-orca skills get orchestration
-```
-
-and to follow it strictly. When Orca changes its commands, the guide changes with it and PACT keeps
-working.
-
-How PACT concepts map to Orca:
-
-| PACT | Orca |
-|---|---|
-| Orchestrator session | The coordinator: an agent in an Orca terminal driving `orca orchestration …` |
-| Chantier | A Run (its ID is recorded in `STATE.md`) |
-| Task in `TASKS.md` | A Task, with dependencies |
-| Launching a worker | `worker-start` (new child worktree for parallel tasks; the task's worktree for the reviewer) |
-| "Ask, don't guess" | `orchestration ask` / `reply` |
-| Worker report | `worker_done` with `--report-path <report file>` |
-| Human gate | A decision gate, or the orchestrator stopping to ask |
-| Freshness check at boot | `worker-list` / `task-list` for the Run, reconciled with `STATE.md` |
+worktrees. Its orchestration feature provides Runs, Tasks, Dispatches, an inbox, `worker_done`
+messages, blocking questions and decision gates. See `~/pact/adapters/orca.md` for the mapping.
 
 Practical notes:
 
-- The orchestrator session must run inside an Orca terminal.
+- The orchestrator must run in an Orca session, terminal or chat. Check with `orca status --json`:
+  orchestration available and a `caller.orcaSessionId`.
 - Git does not allow the same branch checked out in two worktrees. The reviewer does not need its
-  own worktree: it runs in a new terminal in the dev's worktree. Separation comes from the fresh
+  own worktree: it runs in a new session in the dev's worktree. Separation comes from the fresh
   session, not from a separate folder.
 - Parallel worktrees each run their own builds; plan the machine's capacity (`Max parallel workers`
   in the profile).
 - If a worker's state is uncertain, the orchestrator follows Orca's recovery rules and never
   relaunches blindly.
 
+### Another tool
+
+Copy `adapters/manual.md` to `adapters/<tool>.md`, fill one row per capability from the tool's
+documentation, set `Orchestration: <tool>` in the profile, and test with a single-task wave.
+
 ## Without an orchestration tool
 
-The orchestrator still plans, checks and reports. For each task it writes the worker spec as a
-ready-to-paste prompt. You:
+The orchestrator still plans, checks and reports (`adapters/manual.md`). For each task it writes the
+worker spec as a ready-to-paste prompt. You:
 
 1. create the worktree/branch for the task;
 2. open a new agent session there and paste the spec;

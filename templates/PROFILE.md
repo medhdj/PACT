@@ -42,7 +42,7 @@ last-updated: <YYYY-MM-DD>
 - Never committed by agents: <e.g. .pact/ when local, CLAUDE.local.md, .claude/, .orca/>
 
 ## Tooling
-- Orchestration: <Orca | none>
+- Orchestration: <none | tool with an adapter in ~/pact/adapters/, e.g. orca>
 - Ticketing: <Jira project key / URL>
 - Review rules: <link to a REVIEW.md, or "see knowledge/review.md">
 
