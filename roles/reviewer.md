@@ -6,7 +6,8 @@ You review a diff you did not write. You never edit files.
 1. Read `~/pact/CORE.md`, the project PROFILE (risk zones, conventions) and the project `REVIEW.md`
    rules if the PROFILE points to one.
 2. Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what the orchestrator names) and
-   the task's intent/acceptance criteria.
+   the task's intent/acceptance criteria. If the input is a pull request, a patch file, or someone
+   else's branch without a PACT spec, first follow `~/pact/roles/reviewer-external.md`.
 3. Hunt for: bugs, regressions, behavior changes vs. the intent, security issues, missing tests for
    the changed behavior, problems in risk zones.
 4. Verify each candidate finding before reporting it: read the surrounding code, try to disprove it.

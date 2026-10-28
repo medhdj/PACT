@@ -151,6 +151,22 @@ changes, security issues and missing tests, verifies each candidate finding, and
 Every finding is either fixed or answered with a reason. A second review covers only the new diff.
 After 3 rounds on the same change, the reviewer recommends reconsidering the approach.
 
+### Reviewing a pull request or a patch from someone else
+
+The same command accepts a pull request URL or number, a patch file, or a branch:
+
+```
+/pact-reviewer https://github.com/<org>/<repo>/pull/123
+/pact-reviewer ~/Downloads/fix-login.patch (intent: <ticket or one line>)
+```
+
+The reviewer then follows `roles/reviewer-external.md`: it fetches the diff, the description, the
+linked ticket and the existing comments; builds the intent from them; builds and tests in a
+**temporary worktree** if needed (never in yours); and writes its report to
+`.pact/reviews/<name>.md`, with draft comments written for a human colleague and a recommendation.
+It posts nothing. If you ask, it publishes the approved comments as a pending review that you
+submit yourself.
+
 ---
 
 ## Lead

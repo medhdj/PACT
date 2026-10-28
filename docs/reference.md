@@ -9,7 +9,7 @@
 ├── README.md                   entry point
 ├── docs/                       this documentation
 ├── roles/                      role playbooks
-│   ├── study.md  orchestrator.md  dev.md  reviewer.md
+│   ├── study.md  orchestrator.md  dev.md  reviewer.md  reviewer-external.md
 │   └── feature.md bugfix.md lead.md handoff.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md
 ├── templates/                  copied by `pact init` and `pact new-chantier`
@@ -80,7 +80,7 @@ Unwritten knowledge (verified/unverified) · Last updated · Status.
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | `/pact-dev <spec>` | A task spec | Code + report | Yes |
-| reviewer | `/pact-reviewer <what>` | A diff + intent | Findings report | No |
+| reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/`, draft comments) | No |
 | feature | `/pact-feature <ticket>` | A small feature ticket | Mini-spec, code + tests, report | Yes |
 | bugfix | `/pact-bugfix <bug>` | A bug | Failing test, fix, report | Yes |
 | lead | `/pact-lead <question>` | Profile, knowledge, open states | Recommendations, gardening | No |
