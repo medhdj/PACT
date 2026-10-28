@@ -78,14 +78,35 @@ Unwritten knowledge (verified/unverified) · Last updated · Status.
 | Ownership | What this worker may edit |
 | Acceptance | Exact commands or observable evidence proving completion |
 
+## Entry points
+
+What a human starts. Everything else is launched by these.
+
+| You want to… | Start | It launches, by itself |
+|---|---|---|
+| Investigate a question, prepare a change | `/pact-study <topic>` | — (writes `HANDOFF.md` for the executor) |
+| Run an epic, a migration, a multi-task feature | `/pact-orchestrator <chantier>` | dev, conformity, reviewer workers |
+| Deliver a small feature ticket (one task) | `/pact-feature <ticket>` | conformity + reviewer |
+| Fix a bug | `/pact-bugfix <ticket or description>` | conformity + reviewer |
+| Review a diff, a PR or a patch | `/pact-reviewer <what, PR URL or patch>` | conformity (unless "review only") |
+| Project-wide view, knowledge gardening | `/pact-lead <question>` | — |
+| Replace a long or compacted session | `/pact-handoff <chantier>` | — |
+
+Internal roles, never started by hand: **dev** (orchestrator workers) and **conformity** (all
+verifications). Internal procedures: `roles/verification.md`, `roles/reviewer-external.md`.
+With an agent that has no `/pact-…` commands: *"Read ~/pact/roles/<role>.md and follow it."*
+
+The shell helper (`pact install`, `init`, `new-chantier`, `link`, `doctor`) sets things up; see
+[CLI](#cli-pact).
+
 ## Roles
 
 | Role | Command (Claude Code) | Input | Output | Edits code |
 |---|---|---|---|---|
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
-| dev | `/pact-dev <spec>` | A task spec | Code + report | Yes |
-| conformity | `/pact-conformity <spec path>` | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
+| dev | internal (launched by orchestrator) | A task spec | Code + report | Yes |
+| conformity | internal (launched by orchestrator, feature, bugfix, reviewer) | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
 | reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/<name>/`, draft comments) | No |
 | feature | `/pact-feature <ticket>` | A small feature ticket | Mini-spec, code + tests, report | Yes |
 | bugfix | `/pact-bugfix <bug>` | A bug | Failing test, fix, report | Yes |

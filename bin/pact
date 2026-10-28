@@ -4,6 +4,8 @@ set -euo pipefail
 
 PACT_HOME="${PACT_HOME:-$HOME/pact}"
 ROLES="study orchestrator dev conformity reviewer feature bugfix lead handoff"
+# Roles a human starts. dev and conformity are internal: other roles launch them from their spec.
+ENTRY_ROLES="study orchestrator feature bugfix reviewer lead handoff"
 IMPORT_LINE="@~/pact/CORE.md"
 MARK_BEGIN="<!-- PACT:BEGIN -->"
 MARK_END="<!-- PACT:END -->"
@@ -70,7 +72,8 @@ cmd_install() {
 
 install_claude() {
   local skills="$HOME/.claude/skills"
-  for role in $ROLES; do
+  for role in $ROLES; do rm -rf "$skills/pact-$role"; done
+  for role in $ENTRY_ROLES; do
     mkdir -p "$skills/pact-$role"
     cat > "$skills/pact-$role/SKILL.md" <<EOF
 ---
@@ -84,7 +87,7 @@ Context from the human: \$ARGUMENTS
 EOF
   done
   add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
-  echo "Claude Code: skills pact-{${ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
+  echo "Claude Code: skills pact-{${ENTRY_ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
 }
 
 install_codex() {

@@ -69,6 +69,8 @@ They answer different questions: *does it do what was asked* (conformity) and *i
 (review). One agent with both jobs lets one crowd out the other, and the author checking its own
 conformity is too lenient. They run in parallel, so it costs no time; only conformity runs builds.
 For a trivial change outside risk zones, the agent may propose a single verifier; you decide.
+You never launch conformity yourself: the orchestrator, `/pact-feature`, `/pact-bugfix` and
+`/pact-reviewer` do it.
 
 **A worker keeps failing the conformity check or the review.**
 After 3 rounds the orchestrator escalates. Usually the spec was ambiguous or the approach is wrong:

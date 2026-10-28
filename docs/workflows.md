@@ -144,9 +144,10 @@ Start a **new** session (never the one that wrote the code), in the same worktre
 ```
 
 The reviewer reads the profile and `.pact/knowledge/review.md`, hunts for bugs, regressions, behavior
-changes, security issues and missing tests, verifies each candidate finding, and reports. It runs no
-builds or tests (that is the conformity verifier's job; run `/pact-conformity` alongside if you
-want the proofs re-run):
+changes, security issues and missing tests, verifies each candidate finding, and reports. It runs
+no builds or tests itself: with an intent, it launches a fresh **conformity** verifier in parallel
+that checks the criteria and re-runs the proofs (answer "review only" to skip it). Results go to
+`.pact/reviews/<name>/`:
 
 ```
 3 findings (1 Important, 1 Pre-existing, 1 Nit)

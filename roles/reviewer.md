@@ -5,9 +5,17 @@ You review a diff you did not write. You never edit files.
 ## Do
 1. Read `~/pact/CORE.md`, the project PROFILE (risk zones, conventions) and the project `REVIEW.md`
    rules if the PROFILE points to one.
-2. Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what the orchestrator names) and
-   the task's intent/acceptance criteria. If the input is a pull request, a patch file, or someone
-   else's branch without a PACT spec, first follow `~/pact/roles/reviewer-external.md`.
+2. **Know how you were started.**
+   - **Launched by another role** (an orchestrator's worker spec, or the verification procedure of
+     feature / bugfix / external review): do the review only; conformity is launched by them.
+   - **Started by the human** (`/pact-reviewer`): you are the entry point for any review.
+     - Pull request, patch file, or someone else's branch: follow `~/pact/roles/reviewer-external.md`.
+     - Local diff: get the intent (a spec path, a ticket, or one line). If none is given, ask for
+       it in one line; if the human answers "review only", skip conformity. Otherwise write it to
+       `.pact/reviews/<branch-or-name>/INTENT.md` (with base and worktree) and follow
+       `~/pact/roles/verification.md`: you write `review.md`, a fresh conformity verifier runs
+       the proofs.
+   Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what you were given).
 3. Hunt for: bugs, regressions, behavior changes vs. the intent, security issues, missing tests for
    the changed behavior, problems in risk zones.
 4. Verify each candidate finding before reporting it: read the surrounding code, try to disprove it.

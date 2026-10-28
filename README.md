@@ -39,7 +39,6 @@ pact doctor
 | Deliver a small feature ticket (one task) | `/pact-feature <ticket or description>` |
 | Fix a bug | `/pact-bugfix <ticket or description>` |
 | Review a diff, a PR or a patch | `/pact-reviewer <what to review, PR URL or patch file>` |
-| Check a change against its spec | `/pact-conformity <spec path>` |
 | Project-wide view or knowledge gardening | `/pact-lead <question>` |
 | Session too long / compacted | `/pact-handoff <chantier>` then start a fresh session |
 
