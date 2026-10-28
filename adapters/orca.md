@@ -24,7 +24,7 @@ orchestrator from Orca.
 |---|---|
 | Chantier | One Run (`run-create`, or `run-use --id <run_id>` after a restart) |
 | Launch, dev task | `worker-start`; parallel tasks: `--worktree new-child --setup run`; a single task may use `--worktree current` |
-| Launch, reviewer | `worker-start` in the dev's worktree with an explicit selector (e.g. `--worktree path:<dev worktree>`); `current` means the orchestrator's own worktree |
+| Launch, verifiers | Conformity and reviewer: two `worker-start` in the dev's worktree with an explicit selector (e.g. `--worktree path:<dev worktree>`); `current` means the orchestrator's own worktree |
 | Completion | `worker_done` with `--outcome succeeded\|failed`, `--report-path <report file>` (dev also `--files-modified`); read with `check --wait`, then ack |
 | Questions | Worker: `orchestration ask`. Orchestrator: `reply`. Escalate scope, architecture and risk-zone questions to the human before replying. |
 | Human gate | The orchestrator stops and asks the human. Use `gate-create` only to block dependent Tasks while that decision is pending. |
@@ -32,4 +32,5 @@ orchestrator from Orca.
 | Cleanup | After an accepted result: reuse the worker, `worker-retain`, or `worker-release` (as the guide requires) |
 | Identity | Record the Run ID in `STATE.md` |
 
-Optional: `worker-start --model <id> --effort <level>` to use a cheaper model for mechanical tasks.
+Optional: `worker-start --model <id> --effort <level>` to use a cheaper model for mechanical tasks,
+or a different model for a verifier (fewer shared blind spots with the author).

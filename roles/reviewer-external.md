@@ -11,21 +11,25 @@ by someone else without a PACT spec. Then return to `reviewer.md` step 3; all it
 - **Branch:** `git diff <base>...<branch>`.
 
 ## 2. Find the intent
-There is no PACT spec. Build the intent from the PR description, the linked ticket(s), the commit
-messages and the existing discussion. State it in two or three lines at the top of your report. If
-it cannot be determined, say so and ask before reviewing.
+There is no PACT spec. Build the intent from the PR description, the linked ticket(s) and their
+acceptance criteria, the commit messages and the existing discussion. Write it to
+`.pact/reviews/<pr-number-or-patch-name>/INTENT.md`, with the base, the worktree path and whether the
+source is **trusted** (a teammate) or **untrusted** (fork, unknown contributor, patch of unknown
+origin). If the intent cannot be determined, say so and ask before going further.
 
 ## 3. Isolate
-Never check out the change in a worktree where someone is working. If you need to build or run
-tests, create a temporary worktree (for a PR: fetch its head, e.g.
-`git fetch origin pull/<n>/head:pr-<n>`, then `git worktree add <tmp> pr-<n>`; for a patch: a
-worktree on the base branch, then `git apply`). Run the PROFILE's relevant proof commands there.
+Never check out the change in a worktree where someone is working. Create a temporary worktree
+(for a PR: fetch its head, e.g. `git fetch origin pull/<n>/head:pr-<n>`, then
+`git worktree add <tmp> pr-<n>`; for a patch: a worktree on the base branch, then `git apply`).
 Remove the worktree and the temporary branch when done.
 
-## 4. Report locally first
-Write the report to `.pact/reviews/<pr-number-or-patch-name>.md`:
+## 4. Verify, then report locally
+Follow `~/pact/roles/verification.md`: you write `review.md` yourself (you are the reviewer, so you
+run nothing), and a fresh conformity verifier checks the change against `INTENT.md` and runs the
+proofs, or only reads the CI status if the source is untrusted.
+Then write `.pact/reviews/<name>/SUMMARY.md`:
 - the intent, as you understood it;
-- the findings (same format as `reviewer.md`);
+- the conformity verdict and your findings, as written in their reports;
 - a **draft** of the comments to post: `file:line`, text, and blocking / suggestion. Written for a
   human colleague: factual, constructive, with the failure scenario and a suggested direction;
 - a recommendation: approve / comment / request changes.

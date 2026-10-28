@@ -64,6 +64,12 @@ profiles with `templates/PROFILE.md` if the template gained new sections.
 **The orchestrator's summary at boot is wrong.**
 Fix `STATE.md`, not just the chat. The file is the memory; the next session will read it.
 
+**Why two verifiers instead of one reviewer?**
+They answer different questions: *does it do what was asked* (conformity) and *is it correct*
+(review). One agent with both jobs lets one crowd out the other, and the author checking its own
+conformity is too lenient. They run in parallel, so it costs no time; only conformity runs builds.
+For a trivial change outside risk zones, the agent may propose a single verifier; you decide.
+
 **A worker keeps failing the conformity check or the review.**
 After 3 rounds the orchestrator escalates. Usually the spec was ambiguous or the approach is wrong:
 amend the task in `TASKS.md` rather than pushing more fixes.

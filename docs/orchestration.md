@@ -27,13 +27,14 @@ Human ─▶ orchestrator session (role: orchestrator)
            │◀── question ("ask, don't guess") ◀───────────────────────┤ writes report file
            │◀── completion + report file ◀────────────────────────────┘
            │
-           ├─ conformity check: diff vs plan and acceptance criteria
-           │     not conform → precise fixes to the SAME dev worker (max 3 rounds)
+           ├─▶ launches, in parallel, in the dev's worktree (fresh sessions, paths only):
+           │     CONFORMITY worker: criteria, scope, re-runs the proofs (the only one that builds)
+           │     REVIEWER worker:   bugs, regressions, security (read-only, runs nothing)
+           │◀── two reports
            │
-           ├─▶ launches REVIEWER worker (fresh session, same worktree, read-only)
-           │◀── findings report
-           │
-           ├─ triage findings → fixes routed to the dev → one re-review of the new diff
+           ├─ reads diff --stat + reports (full diff if risk zone, hot file or not conform)
+           ├─ triage → ONE merged fix list → the SAME dev worker → re-verify the new diff
+           │     (max 3 rounds; a conformity ↔ reviewer conflict goes to the human)
            │
            ├─ human gate (approve commit)
            └─ STATE.md updated
@@ -91,8 +92,8 @@ Practical notes:
 
 - The orchestrator must run in an Orca session, terminal or chat. Check with `orca status --json`:
   orchestration available and a `caller.orcaSessionId`.
-- Git does not allow the same branch checked out in two worktrees. The reviewer does not need its
-  own worktree: it runs in a new session in the dev's worktree. Separation comes from the fresh
+- Git does not allow the same branch checked out in two worktrees. The verifiers (conformity and
+  reviewer) do not need their own worktree: they run in new sessions in the dev's worktree. Separation comes from the fresh
   session, not from a separate folder.
 - Parallel worktrees each run their own builds; plan the machine's capacity (`Max parallel workers`
   in the profile).
@@ -112,8 +113,9 @@ worker spec as a ready-to-paste prompt. You:
 1. create the worktree/branch for the task;
 2. open a new agent session there and paste the spec;
 3. when the worker finishes, tell the orchestrator where the report file is;
-4. open a new session in the same worktree for the reviewer, and paste the review spec;
-5. relay the review report.
+4. open new sessions in the same worktree for the conformity verifier and the reviewer, and paste
+   their specs (one after the other if their builds would collide);
+5. relay both reports.
 
 Slower, but the method and the files are identical, so you can switch to a tool later without
 changing anything else.

@@ -9,7 +9,8 @@
 ├── README.md                   entry point
 ├── docs/                       this documentation
 ├── roles/                      role playbooks
-│   ├── study.md  orchestrator.md  dev.md  reviewer.md  reviewer-external.md
+│   ├── study.md  orchestrator.md  dev.md  conformity.md  reviewer.md  reviewer-external.md
+│   ├── verification.md         procedure: conformity ∥ reviewer when there is no orchestrator
 │   └── feature.md bugfix.md lead.md handoff.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md
 ├── templates/                  copied by `pact init` and `pact new-chantier`
@@ -20,9 +21,13 @@
 <project main checkout>/.pact/  project layer (committed or local: the project decides)
 ├── PROFILE.md
 ├── knowledge/
-└── chantiers/<chantier>/
-    ├── STATE.md  TASKS.md  HANDOFF.md  STUDY.md  RETRO.md
-    └── reports/<task>-<role>.md
+├── chantiers/<chantier>/
+│   ├── STATE.md  TASKS.md  HANDOFF.md  STUDY.md  RETRO.md
+│   └── reports/<task>-<role>.md          dev, conformity, reviewer
+├── tickets/<ticket>/                     feature and bugfix
+│   └── SPEC.md  conformity.md  review.md
+└── reviews/<pr-or-patch>/                external review
+    └── INTENT.md  conformity.md  review.md  SUMMARY.md
 ```
 
 ## Files
@@ -80,7 +85,8 @@ Unwritten knowledge (verified/unverified) · Last updated · Status.
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | `/pact-dev <spec>` | A task spec | Code + report | Yes |
-| reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/`, draft comments) | No |
+| conformity | `/pact-conformity <spec path>` | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
+| reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/<name>/`, draft comments) | No |
 | feature | `/pact-feature <ticket>` | A small feature ticket | Mini-spec, code + tests, report | Yes |
 | bugfix | `/pact-bugfix <bug>` | A bug | Failing test, fix, report | Yes |
 | lead | `/pact-lead <question>` | Profile, knowledge, open states | Recommendations, gardening | No |
@@ -105,7 +111,7 @@ and the roles reference `~/pact` directly, so keep PACT there for normal use.
 | Limit | Default | Where to change |
 |---|---|---|
 | Parallel workers | First wave 1–2, then 3 | Profile: `Max parallel workers` |
-| Dev ↔ check rounds before escalation | 3 | `roles/orchestrator.md` |
+| Rounds on the merged fix list before escalation | 3 | `roles/orchestrator.md`, `roles/verification.md` |
 | Review rounds before "reconsider the approach" | 3 | `roles/reviewer.md` |
 | Nits per review | 3 | `roles/reviewer.md`, `knowledge/review.md` |
 | Profile length | One screen | — |

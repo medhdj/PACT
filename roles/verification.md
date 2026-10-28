@@ -1,0 +1,24 @@
+# Procedure: independent verification (feature, bugfix, external review)
+
+Used when no orchestrator verifies the change. Two fresh contexts check it, in parallel:
+**conformity** (`~/pact/roles/conformity.md`: does it do what was asked, is the evidence real) and
+**reviewer** (`~/pact/roles/reviewer.md`: is the code correct). The author never verifies its own work.
+
+1. **Write the spec to a file** before launching anything: `SPEC.md` (feature, bugfix) or
+   `INTENT.md` (external review) in the work folder (`.pact/tickets/<ticket>/` or
+   `.pact/reviews/<name>/`). It holds the approved spec or intent, the base to diff against and the
+   worktree path.
+2. **Launch both verifiers** as fresh sub-agents (or new sessions), in parallel, giving **paths
+   only**: the spec file, the worktree, the base, and the report file each must write
+   (`conformity.md`, `review.md` in the work folder). Never summarize the change for them.
+   - Only conformity runs builds and tests; the reviewer reads.
+   - Trivial change outside risk zones (rename, constant, copy): you may propose a single verifier
+     covering both checklists; the human decides.
+   - No sub-agents available: run them one after the other in new sessions.
+3. **Merge** the two reports into **one** list of fixes. If conformity and reviewer conflict (the
+   spec asks for X, the reviewer says X is wrong), do not choose: ask the human, since it questions
+   the spec.
+4. Fix (if you are the author) and re-verify only what changed. Max 3 rounds on the merged list,
+   then escalate.
+5. **Present the reports verbatim** to the human (paths plus their verdict lines), then your own
+   summary. Never paraphrase a verifier's verdict.

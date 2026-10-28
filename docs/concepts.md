@@ -39,6 +39,7 @@ PACT addresses each of these with a small set of rules, roles and files.
 | 5 | Plan before code | Non-trivial work starts with a plan a human approves. |
 | 6 | Prove, don't claim | Done = proof commands run, output shown. |
 | 7 | Review with fresh context, filtered, capped | A reviewer that did not write the code; no style nits; max 3 rounds. |
+| 7b | The maker never checks its own work | Two independent verifiers on every change: conformity (did it do what was asked, are the proofs real) and review (is the code correct), then the human. |
 | 8 | Parallelize only independent work | One writer per task; tasks sharing hot files run one after another. |
 | 9 | One task = one isolated environment | One branch/worktree and one session per task. |
 | 10 | Disposable agents | One orchestrator per chantier, retired at the end. |
@@ -104,9 +105,10 @@ Because the lookup goes through the main checkout, every worktree of the reposit
 | Role | Purpose | Writes code? |
 |---|---|---|
 | **study** | Investigate a question, compare options, recommend, hand off | No |
-| **orchestrator** | Run a chantier: plan, launch workers, check conformity, report | No |
+| **orchestrator** | Run a chantier: plan, launch workers, merge verifier reports, report | No |
 | **dev** | Implement one task with proof | Yes |
-| **reviewer** | Review a diff with fresh context, read-only | No |
+| **conformity** | Check a change against its spec (criteria, scope) and re-run its proofs, fresh context | No |
+| **reviewer** | Review a diff with fresh context, read-only; also PRs and patches from others | No |
 | **feature** | Deliver one small feature ticket: approved mini-spec, code with tests, review | Yes |
 | **bugfix** | Fix one bug: failing test first, smallest fix, review | Yes |
 | **lead** | Short-lived project-wide view; knowledge gardening | No |

@@ -24,6 +24,7 @@ three ideas:
 | 5 | A plan is approved before code is written | OpenAI (execution plans), spec-driven development |
 | 6 | Prove, don't claim | Anthropic (verification), Claude Code team |
 | 7 | Review with a fresh context, filtered for signal, capped in rounds | Anthropic (code review at Anthropic) |
+| 7b | The maker never checks its own work; specialized verifiers (conformity, review) | Maker-checker principle; Anthropic (multi-agent review) |
 | 8 | Parallelize only independent work; one writer per task | Anthropic (multi-agent research), Cognition |
 | 9 | One task = one isolated environment = one change set | Codex, Copilot coding agent, Jules |
 | 10 | Disposable agents: one orchestrator per chantier, closed at the end | Industry consensus |
@@ -59,9 +60,10 @@ a project's git configuration.
 | Work | Shape | Roles |
 |---|---|---|
 | **Study** | 1 session → study artifact + `HANDOFF.md` | study |
-| **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, reviewer |
-| **Small feature** (one task) | 1 worktree, 1 session | feature (+ reviewer via fresh context) |
-| **Bug** | 1 worktree, 1 session | bugfix (+ reviewer via fresh context) |
+| **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, conformity, reviewer |
+| **Small feature** (one task) | 1 worktree, 1 session | feature (+ conformity and reviewer in fresh contexts) |
+| **Bug** | 1 worktree, 1 session | bugfix (+ conformity and reviewer in fresh contexts) |
+| **External change** (PR, patch) | 1 session, temporary worktree | reviewer (+ conformity in a fresh context) |
 | **Cross-chantier decision** | 1 short-lived session | lead |
 | **Session too long / compacted** | extract knowledge, then restart fresh | handoff |
 
@@ -69,15 +71,24 @@ a project's git configuration.
 ```
 Study ─▶ HANDOFF.md ─▶ Orchestrator boot (reads STATE/HANDOFF, checks freshness) ─▶ human check
   ─▶ Plan (tasks + deps + waves) ─▶ HUMAN GATE
-  ─▶ per task: Dev (evidence) ─▶ Conformity check (orchestrator) ─▶ Reviewer (fresh) ─▶ fixes ─▶ HUMAN GATE
+  ─▶ per task: Dev (evidence) ─▶ Conformity ∥ Reviewer (fresh) ─▶ one merged fix list ─▶ HUMAN GATE
   ─▶ end: RETRO.md ─▶ distilled into knowledge/ (human-reviewed) ─▶ orchestrator closed
 ```
 
 ### Bug flow
 ```
 Reproduce with a failing test (show it fail) ─▶ smallest fix (show it pass + suite green)
-  ─▶ fresh-context review ─▶ HUMAN GATE
+  ─▶ Conformity ∥ Reviewer (fresh contexts) ─▶ HUMAN GATE
 ```
+
+### Three levels of verification, everywhere
+1. **Conformity** (fresh context): does the change do what was asked; is the evidence real (proofs
+   re-run, never trusted from the author).
+2. **Review** (fresh context): is the code correct.
+3. **Human gate**, by risk.
+
+The author never verifies its own work, and receives one merged list of fixes. Verifiers get paths,
+not summaries, and their verdicts reach the human verbatim.
 
 ## 5. Rules of the game
 
@@ -87,7 +98,7 @@ Observable acceptance (exact commands). Real dependencies only.
 **Parallelism.** Start with waves of 1–2 workers, max 3 on a laptop. Tasks touching the PROFILE's
 hot files are serialized. Shared resources (ports, local DB, emulator, build daemons) are planned.
 
-**Convergence.** Max 3 dev↔checker rounds before escalating to the human. After the first review,
+**Convergence.** Max 3 rounds on the merged fix list before escalating to the human. After the first review,
 re-review only the new diff. Fix the *class* of a problem, not one instance. Never repeat a finding.
 
 **Review signal.** Findings need file:line evidence and a concrete failure scenario. No style nits

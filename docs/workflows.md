@@ -59,8 +59,8 @@ The orchestrator then proceeds in stages, stopping at each gate:
 |---|---|---|
 | **Boot** | Reads CORE, profile, `STATE.md`, `HANDOFF.md`, `TASKS.md`; checks recent commits, ticket status and running workers; writes a 10-line summary | Check the summary; correct `STATE.md` if needed; answer open questions |
 | **Plan** | Writes `TASKS.md`: each task with target, change, constraints, ownership, acceptance commands; dependencies; waves | Approve or amend the plan |
-| **Execute** (per task) | Launches a dev worker → checks its diff against the plan (conformity) → launches a fresh reviewer → routes fixes → updates `STATE.md` | Answer escalated questions |
-| **Gate** (per task) | Presents evidence, conformity result and review outcome | Read according to risk; approve the commit |
+| **Execute** (per task) | Launches a dev worker → launches a conformity verifier and a reviewer in parallel (fresh sessions) → merges their reports into one fix list for the dev → updates `STATE.md` | Answer escalated questions, including conformity ↔ reviewer conflicts |
+| **Gate** (per task) | Presents evidence and both verdicts, verbatim | Read according to risk; approve the commit |
 | **Close** | Writes `RETRO.md` with metrics and candidate knowledge | Approve which knowledge enters `knowledge/` |
 
 Rules the orchestrator follows:
@@ -101,7 +101,9 @@ spans several modules, touches hot files or a risk zone, or splits into several 
    it**; nothing is edited before that.
 4. It implements the smallest diff that meets the acceptance criteria, with tests for the new
    behavior, and shows the output of the acceptance and proof commands.
-5. It gets a fresh-context review, using the mini-spec as intent.
+5. It launches two fresh verifiers in parallel, giving them only paths
+   (`.pact/tickets/<ticket>/SPEC.md`, the worktree, the base): **conformity** (criteria, scope,
+   proofs re-run) and **reviewer** (bugs, regressions, security). It fixes the merged list.
 6. It reports changes, evidence, deviations, review outcome and risk level, then waits for you.
 7. You read according to risk, commit, push and open the pull request. Delete the worktree after
    the merge.
@@ -121,7 +123,8 @@ If the ticket needs an investigation first, run a [study](#study) and pass its `
 3. The agent finds the root cause, then **writes a test that fails because of the bug and shows it
    failing**.
 4. It applies the smallest fix and shows the test passing and the relevant suite green.
-5. It gets a fresh-context review (a review sub-agent, a review command, or a `reviewer` session).
+5. It launches two fresh verifiers in parallel, conformity and reviewer, as for a
+   [feature](#feature).
 6. It reports root cause, fix, evidence, review outcome and risk level, then waits for you.
 7. You read according to risk and commit.
 
@@ -141,7 +144,9 @@ Start a **new** session (never the one that wrote the code), in the same worktre
 ```
 
 The reviewer reads the profile and `.pact/knowledge/review.md`, hunts for bugs, regressions, behavior
-changes, security issues and missing tests, verifies each candidate finding, and reports:
+changes, security issues and missing tests, verifies each candidate finding, and reports. It runs no
+builds or tests (that is the conformity verifier's job; run `/pact-conformity` alongside if you
+want the proofs re-run):
 
 ```
 3 findings (1 Important, 1 Pre-existing, 1 Nit)
@@ -161,9 +166,12 @@ The same command accepts a pull request URL or number, a patch file, or a branch
 ```
 
 The reviewer then follows `roles/reviewer-external.md`: it fetches the diff, the description, the
-linked ticket and the existing comments; builds the intent from them; builds and tests in a
-**temporary worktree** if needed (never in yours); and writes its report to
-`.pact/reviews/<name>.md`, with draft comments written for a human colleague and a recommendation.
+linked ticket and the existing comments; writes the intent to `.pact/reviews/<name>/INTENT.md`;
+checks the change out in a **temporary worktree** (never yours); reviews it and launches a fresh
+**conformity** verifier against the intent, which runs the proofs there, or only reads the CI
+status when the source is not trusted (building someone's code runs their scripts on your machine).
+The summary in `.pact/reviews/<name>/SUMMARY.md` holds both verdicts, draft comments written for a
+human colleague, and a recommendation.
 It posts nothing. If you ask, it publishes the approved comments as a pending review that you
 submit yourself.
 

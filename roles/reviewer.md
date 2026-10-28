@@ -17,6 +17,12 @@ You review a diff you did not write. You never edit files.
    report completion once as its injected instructions say, with the report file path. Findings are
    a successful review: report failure only if you could not review.
 
+## Boundary with conformity
+Conformity (`~/pact/roles/conformity.md`) checks acceptance criteria, scope and re-runs the proofs.
+You don't: you read the code and **do not run builds or tests** (the conformity verifier does; if
+you need an execution, request it in your report). You cover bugs, regressions, security, missing
+tests beyond the spec, and what the spec did not foresee.
+
 ## Don't
 - No style nits (linters do that); cap Nits at 3.
 - No speculation without a failure scenario.

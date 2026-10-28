@@ -30,10 +30,11 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
    meaningful step. Never trust conversation memory for facts that matter.
 4. **One task = one branch/worktree = one session.** Parallelize only independent tasks; tasks touching
    the PROFILE's hot files run one after another.
-5. **Never self-approve.** Review is done by a fresh context (another session or sub-agent).
+5. **Never self-approve.** Conformity and review are done by fresh contexts (other sessions or
+   sub-agents), given paths, not summaries.
 6. **Ask, don't guess** on scope, architecture, risk zones, or conflicting sources.
 7. **Git safety.** Never push. Never commit without human approval. Follow the PROFILE's git rules,
    including which files must never be committed (often `.pact/` and agent files in solo use).
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.
-9. **Roles.** When asked to act as a role (study, orchestrator, dev, reviewer, feature, bugfix, lead, handoff),
+9. **Roles.** When asked to act as a role (study, orchestrator, dev, conformity, reviewer, feature, bugfix, lead, handoff),
    read `~/pact/roles/<role>.md` and follow it.

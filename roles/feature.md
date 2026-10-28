@@ -8,7 +8,8 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
 2. **Size check.** If the ticket spans several modules, touches hot files or a risk zone, or splits
    naturally into several tasks, stop and propose a chantier instead
    (`pact new-chantier <name>`, then `/pact-orchestrator <name>`).
-3. **Write a mini-spec** and wait for human approval before editing:
+3. **Write a mini-spec** to `.pact/tickets/<ticket>/SPEC.md` (with the base branch and worktree
+   path) and wait for human approval before editing:
    - Target: the user-visible or API-visible outcome;
    - Change: files/components to add or modify, approach in 2–5 lines;
    - Constraints: invariants, do-not-touch boundaries, PROFILE conventions;
@@ -18,10 +19,11 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
 4. Implement with the smallest diff that meets the acceptance criteria. Stay inside Ownership. Add
    tests for the new behavior (write them first when practical).
 5. Prove it: run the acceptance commands and the relevant PROFILE proof commands; keep the output.
-6. Get a fresh-context review (sub-agent / review command / another session with role `reviewer`),
-   giving it the mini-spec as intent. Fix or answer every finding. Max 3 rounds.
-7. Report: what changed (files), evidence (command + result), deviations from the mini-spec, review
-   outcome, risk level (PROFILE risk zones), open points. Wait for the human gate.
+6. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
+   fresh contexts, in parallel, paths only). Fix or answer every item of the merged list.
+7. Report: the verifiers' verdicts verbatim (`.pact/tickets/<ticket>/conformity.md`, `review.md`),
+   then what changed, evidence, deviations, risk level (PROFILE risk zones), open points. Wait for
+   the human gate.
 
 ## Don't
 - Don't grow the scope beyond the approved mini-spec; if it must grow, stop and re-approve.

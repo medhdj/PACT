@@ -12,7 +12,7 @@ for that capability only.
 
 | # | Capability | What PACT needs |
 |---|---|---|
-| 1 | **Launch** | Start a worker with a PACT spec: in a new worktree (dev task) or in an existing one (reviewer in the dev's worktree; single task in the current one). |
+| 1 | **Launch** | Start a worker with a PACT spec: in a new worktree (dev task) or in an existing one (verifiers, conformity and reviewer, in the dev's worktree; single task in the current one). |
 | 2 | **Completion** | Know when a worker is done, whether it succeeded, and where its report file is. |
 | 3 | **Questions** | Let a blocked worker ask the orchestrator and wait for the answer. |
 | 4 | **Observe** | At boot, list what is running or finished for this chantier, to reconcile `STATE.md`. |
@@ -28,7 +28,8 @@ for that capability only.
   should only map concepts and add PACT-specific choices, so they survive tool updates.
 - **Reports go through files.** A worker writes its full report to the report file named in its
   spec; the tool's completion message stays short and points to it.
-- **A review with findings is a success.** A reviewer reports failure only when it could not review.
+- **A finding is a success.** A reviewer with findings, or a `not conform` verdict, is a successful
+  check; a verifier reports failure only when it could not check.
 - **Never relaunch a worker whose state is uncertain.** Follow the tool's recovery rules.
 
 ## Adding an adapter

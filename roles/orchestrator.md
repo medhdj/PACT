@@ -21,16 +21,20 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 ## C. Execute each task
 Every worker spec starts with this header (workers may be any agent; never rely on their global config):
 ```
-PACT: read ~/pact/CORE.md, the project PROFILE, then ~/pact/roles/<dev|reviewer>.md and follow them.
+PACT: read ~/pact/CORE.md, the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
 Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 ```
 1. **Dev worker** (fresh session, role `dev`): self-contained spec; evidence required at the end.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
-2. **Conformity check** (you): read the task's diff, compare with the plan, the acceptance criteria
-   and the tickets. Send precise fixes to the *same* dev session. After 3 rounds, escalate.
-3. **Reviewer worker** (fresh session, role `reviewer`, read-only, same worktree).
-4. **Triage** findings: real / false positive / out of scope (with reason). Route fixes to the dev,
-   then one re-review limited to the new diff.
+2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the task in
+   TASKS.md, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
+   proofs; the only one that builds) and a **reviewer** worker (read-only, runs nothing). Both count
+   toward the PROFILE's max parallel workers.
+3. **Read**, yourself: `git diff --stat`, both reports, and the full diff when the task touches a
+   risk zone or a hot file, or when conformity is not `conform`.
+4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). A
+   conflict between conformity and reviewer questions the spec: ask the human. Send the list to the
+   *same* dev session; re-verify only the new diff. After 3 rounds, escalate.
 5. **Human gate** before any commit. Then release the finished workers.
 6. Update STATE.md (done, evidence, decisions, failures) after every settled task.
 
