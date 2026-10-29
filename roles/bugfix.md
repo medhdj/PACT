@@ -12,6 +12,15 @@
 6. Report: the verifiers' verdicts verbatim, then root cause, fix, evidence, risk level (PROFILE
    risk zones). Wait for the human gate.
 
+## Fixing review findings on someone else's change
+The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of a ticket. Then:
+- Base: the change's head (e.g. `pr-<n>`); new worktree; spec in `.pact/reviews/<name>/fix/SPEC.md`.
+- Treat each finding as a claim, not a fact: **reproduce it** (failing test or concrete failure
+  scenario) before fixing. A finding you cannot reproduce is reported back as `not confirmed`, with
+  what you tried; it is not fixed.
+- Fix only the findings the human selected. Deliver locally (commit in the worktree, or
+  `git format-patch` into `.pact/reviews/<name>/fix/`); how it reaches the author is the human's call.
+
 ## Don't
 - Don't refactor beyond the fix.
 - If the cause is in a risk zone or the fix is not small, stop and ask.
