@@ -29,10 +29,14 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
    (`.pact/chantiers/<chantier>/STATE.md`). Read it at session start, update it after every
    meaningful step. Never trust conversation memory for facts that matter.
 4. **One task = one branch/worktree = one session.** Parallelize only independent tasks; tasks touching
-   the PROFILE's hot files run one after another.
+   the PROFILE's hot files run one after another. In a worktree you created, run the PROFILE's
+   *New worktree setup* (if any) before building.
 5. **Never self-approve.** Conformity and review are done by fresh contexts (other sessions or
    sub-agents), given paths, not summaries.
 6. **Ask, don't guess** on scope, architecture, risk zones, or conflicting sources.
+   **A required step you cannot do** (missing credentials, build fails for environment reasons,
+   tool unavailable): stop and ask. Never replace it silently with a weaker method. If the human
+   accepts a degraded path, start your report with `DEGRADED:` and list what was skipped and why.
 7. **Git safety.** Never push. Never commit without human approval. Follow the PROFILE's git rules,
    including which files must never be committed (often `.pact/` and agent files in solo use).
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.

@@ -31,6 +31,8 @@ last-updated: <YYYY-MM-DD>
 <architecture pattern, naming, DI, navigation, testing style; links to knowledge/>
 
 ## Environment & parallelism
+- New worktree setup: <"none: a fresh worktree builds as is" | exact command/script, idempotent>
+  (machine-specific settings belong in user-level config, e.g. ~/.gradle/, not in the repo)
 - Max parallel workers on this machine: 2
 - Shared resources to plan (ports, local DB, emulator, daemons):
 

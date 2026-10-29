@@ -140,8 +140,11 @@ If workers are currently running (for example an Orca Run):
 The handoff often reveals that something works in one worktree only: a local build setting, a
 proxy or certificate workaround, a generated file copied by hand. Workers created in new worktrees
 will fail on it. Move machine-specific settings to user-level configuration (for Gradle,
-`~/.gradle/gradle.properties`; for npm, `~/.npmrc`; …) and project setup to the worktree setup
-script, then record the fix in `knowledge/pitfalls.md` and the profile's environment section.
+`~/.gradle/gradle.properties`, and init scripts in `~/.gradle/init.d/` for repository changes; for
+npm, `~/.npmrc`; …) and project setup to an idempotent script named in the profile's *New worktree
+setup*. Then record the fix in `knowledge/pitfalls.md`, and prove it: a clean `git worktree add`
+from the base branch must build with no manual step. Never keep credentials in these notes: say
+where they live, not what they are.
 
 ### 5.6 Switch to the new orchestrator
 

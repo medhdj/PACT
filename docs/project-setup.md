@@ -74,6 +74,10 @@ everywhere.
 - Proof commands are exact and verified, including a **fast per-module command** (agents run it often).
 - Hot files and risk zones are explicit lists of paths or patterns, not descriptions.
 - `Max parallel workers` reflects what the machine can actually run (builds are heavy).
+- **A fresh worktree builds.** Test it: `git worktree add` a clean one and run the build command.
+  Anything it needs that git does not provide goes to user-level config (Gradle: `~/.gradle/init.d/`
+  for repository tweaks, `~/.gradle/gradle.properties` for properties; env vars in your shell
+  profile), or into an idempotent script named under *New worktree setup*.
 
 Example of filled sections (Android project):
 

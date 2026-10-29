@@ -57,7 +57,7 @@
 | Hot files | Paths never edited by two tasks in parallel |
 | Risk zones | Paths requiring line-by-line human review |
 | Conventions | Architecture, naming, testing style |
-| Environment & parallelism | Max parallel workers; shared resources (ports, DB, emulator) |
+| Environment & parallelism | New worktree setup (command, or "none"); max parallel workers; shared resources (ports, DB, emulator) |
 | Git rules for agents | Base branch, branch naming, commit/push rules, whether `.pact/` is committed, files agents never commit |
 | Tooling | Orchestration tool, ticketing, review rules location |
 | Knowledge index | Links to `knowledge/` files |

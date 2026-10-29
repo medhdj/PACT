@@ -72,6 +72,12 @@ For a trivial change outside risk zones, the agent may propose a single verifier
 You never launch conformity yourself: the orchestrator, `/pact-feature`, `/pact-bugfix` and
 `/pact-reviewer` do it.
 
+**An agent worked around a missing credential or a broken build instead of stopping.**
+That breaks a core rule: a required step that cannot be done means stop and ask; a degraded path
+needs your approval and a `DEGRADED:` banner on the report. Treat that report as provisional,
+fix the environment (often user-level config, see *New worktree setup*), and redo the work in a
+new session.
+
 **A worker keeps failing the conformity check or the review.**
 After 3 rounds the orchestrator escalates. Usually the spec was ambiguous or the approach is wrong:
 amend the task in `TASKS.md` rather than pushing more fixes.

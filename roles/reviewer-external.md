@@ -3,6 +3,14 @@
 Read this only when the input is a pull request (URL or number), a patch file, or a branch written
 by someone else without a PACT spec. Then return to `reviewer.md` step 3; all its rules still apply.
 
+## 0. Preflight (before anything else)
+Check that every step below is possible: `gh auth status` (PR) or the patch is readable; the PR head
+can be fetched (`git ls-remote origin pull/<n>/head`); a new worktree can build (PROFILE *New
+worktree setup* and proof commands' prerequisites). If anything fails, **stop** and give the human
+the options: (a) fix the environment (say exactly what is missing); (b) a degraded review (say
+exactly what will be skipped; the report then starts with `DEGRADED:`); (c) stop. Never choose for
+them.
+
 ## 1. Get the change
 - **Pull request:** `gh pr view <url|number> --json title,body,author,baseRefName,headRefName,files,url`,
   `gh pr diff <url|number>`, and the existing review comments (`gh pr view --comments`, or the API)
@@ -20,7 +28,8 @@ origin). If the intent cannot be determined, say so and ask before going further
 ## 3. Isolate
 Never check out the change in a worktree where someone is working. Create a temporary worktree
 (for a PR: fetch its head, e.g. `git fetch origin pull/<n>/head:pr-<n>`, then
-`git worktree add <tmp> pr-<n>`; for a patch: a worktree on the base branch, then `git apply`).
+`git worktree add <tmp> pr-<n>`; for a patch: a worktree on the base branch, then `git apply`), then
+run the PROFILE's *New worktree setup*.
 Remove the worktree and the temporary branch when done.
 
 ## 4. Verify, then report locally

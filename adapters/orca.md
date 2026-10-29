@@ -23,7 +23,7 @@ orchestrator from Orca.
 | Capability | Orca |
 |---|---|
 | Chantier | One Run (`run-create`, or `run-use --id <run_id>` after a restart) |
-| Launch, dev task | `worker-start`; parallel tasks: `--worktree new-child --setup run`; a single task may use `--worktree current` |
+| Launch, dev task | `worker-start`; parallel tasks: `--worktree new-child --setup run`; a single task may use `--worktree current`. Put the PROFILE's *New worktree setup* in the spec if Orca's repo setup hook does not cover it |
 | Launch, verifiers | Conformity and reviewer: two `worker-start` in the dev's worktree with an explicit selector (e.g. `--worktree path:<dev worktree>`); `current` means the orchestrator's own worktree |
 | Completion | `worker_done` with `--outcome succeeded\|failed`, `--report-path <report file>` (dev also `--files-modified`); read with `check --wait`, then ack |
 | Questions | Worker: `orchestration ask`. Orchestrator: `reply`. Escalate scope, architecture and risk-zone questions to the human before replying. |

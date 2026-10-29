@@ -19,6 +19,8 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
    creep); anything asked for and missing.
 5. **Evidence.** Re-run the acceptance commands and the relevant PROFILE proof commands yourself; do
    not trust the author's output. You are the only verifier that runs commands on this change.
+   - A proof cannot run for environment reasons: verdict `cannot tell`, say exactly what is
+     missing, and stop; never substitute another proof silently.
    - Untrusted source (fork, unknown contributor, patch of unknown origin): do **not** build or run
      anything locally; read the CI status instead (`gh pr checks`) and ask the human before any
      local execution.
