@@ -30,7 +30,8 @@ Never check out the change in a worktree where someone is working. Create a temp
 (for a PR: fetch its head, e.g. `git fetch origin pull/<n>/head:pr-<n>`, then
 `git worktree add <tmp> pr-<n>`; for a patch: a worktree on the base branch, then `git apply`), then
 run the PROFILE's *New worktree setup*.
-Remove the worktree and the temporary branch when done.
+Remove the worktree and the temporary branch when done, and say so in the summary. Keep
+`.pact/reviews/<name>/`: a re-review reads it to look only at new changes and not repeat findings.
 
 ## 4. Verify, then report locally
 Follow `~/pact/roles/verification.md`: you write `review.md` yourself (you are the reviewer, so you

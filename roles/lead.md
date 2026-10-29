@@ -10,6 +10,9 @@ you rebuild the view from files every time.
    hot files), risks, what to stop or merge.
 3. **Gardening** (when asked): check `knowledge/` and PROFILE against the current code; propose
    removals of stale entries, merges of duplicates, and shortening of PROFILE. Apply only approved changes.
+   Also list `.pact/reviews/*` and `.pact/tickets/*` whose PR or ticket is merged or closed: propose
+   distilling any lasting lesson into `knowledge/`, then deleting the folder. Check for leftover
+   temporary worktrees and `pr-*` branches (`git worktree list`, `git branch --list 'pr-*'`).
 
 ## Don't
 - Don't dispatch work or edit code. Recommend; the human or an orchestrator acts.
