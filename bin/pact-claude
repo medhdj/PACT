@@ -63,6 +63,10 @@ WEAK_SECRETS = [
 
 COMMIT_RE = re.compile(
     r"(?:^|[\s;&|(])git(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?=\s|$)")
+# Commands that create commits without `git commit`: the guard cannot check their content.
+OTHER_COMMIT_RE = re.compile(
+    r"(?:^|[\s;&|(])git((?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*)"
+    r"\s+(am|cherry-pick|rebase|merge|revert|pull|commit-tree)(?=\s|$)(?!\s+--(?:abort|quit)\b)")
 HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
 
 
@@ -340,8 +344,29 @@ def added_lines(top, all_tracked):
             yield current, line[1:]
 
 
+def other_commit(inp):
+    """`git am`, `rebase`, `merge`…: in a PACT project, the human approves them."""
+    cmd = (inp.get("tool_input") or {}).get("command") or ""
+    m = OTHER_COMMIT_RE.search(cmd)
+    if not m:
+        return None
+    cwd = inp.get("cwd") or os.getcwd()
+    d = re.search(r"-[Cc]\s+(\"[^\"]*\"|'[^']*'|\S+)", m.group(1))
+    if d:
+        cwd = os.path.join(cwd, os.path.expanduser(d.group(1).strip("\"'")))
+    top = git(cwd, "rev-parse", "--show-toplevel")
+    if not top or load_profile(top.strip()) is None:
+        return None
+    return m.group(2)
+
+
 def guard_pre():
-    ctx = commit_context(read_hook_input())
+    inp = read_hook_input()
+    sub = other_commit(inp)
+    if sub:
+        return decide("ask", "PACT commit guard: `git %s` creates commits the guard cannot check; "
+                             "human approval needed." % sub)
+    ctx = commit_context(inp)
     if not ctx:
         return
     info, top, prof = ctx

@@ -131,3 +131,24 @@ run from a worktree. See [Workflows](workflows.md#chantier).
 - Update the profile when commands, modules or risk zones change.
 - If `.pact/` is committed, review its changes like code.
 - Run a [lead gardening session](workflows.md#lead) every few weeks.
+
+## Re-cloning the repository
+
+A fresh clone has none of the local-only files. If `.pact/` is local, a re-clone loses the
+project's PACT files unless you copy them, and their ignore rules first:
+
+1. Keep the old clone (rename it) until the new one is checked.
+2. Clone at the same path, so tools, worktree paths and agent transcripts still match.
+3. Copy `.git/info/exclude` **first**, then `.pact/` and the other local files (agent files, local
+   settings, keystores: copy them, don't open them). In that order, `git status` stays empty.
+4. Run `pact permissions` again: it writes `.claude/settings.local.json` for the new clone.
+5. Recreate the worktrees you still need. Old worktrees belong to the old clone.
+
+**When the remote history was rewritten** (for example to purge a secret), commit hashes change
+and the old clone may still hold the purged content:
+- Never push or fetch between the old and the new clone. Move local work as patches
+  (`git format-patch`, then `git am` on the new base).
+- Find the new base by subject and author date, not by hash. Check the ported branch has the same
+  files as before (`git ls-tree -r` on both).
+- Branches already on the remote need nothing: they were rewritten with it.
+- Update the hashes cited in `STATE.md` files, then delete the old clone.

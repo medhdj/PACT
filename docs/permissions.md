@@ -61,6 +61,7 @@ With `Agent commits: human approval` (the default), every agent commit asks you.
 | The message (`-m`, or a quoted heredoc) does not match the regex, or has a forbidden trailer | **Refused** |
 | An added line looks like a hard-coded password or token | **Asks you** |
 | A staged file is in *Commit needs a human* | **Asks you** |
+| `git am`, `cherry-pick`, `rebase`, `merge`, `revert`, `pull`, `commit-tree` (they create commits without `git commit`) | **Asks you** |
 | Otherwise | **Allowed** without a prompt |
 
 After the commit (`guard-post`), the guard re-checks the commit actually made (message, files). This
@@ -162,7 +163,8 @@ risk zones small.
 
 ## Limits
 
-- The guard needs `python3`. It reads only simple commands, by design.
+- The guard needs `python3`. It reads only simple commands, by design. It checks `git commit`
+  only; other commands that create commits ask you, since it cannot check their content.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
   `grep -r` over a folder.
 - Other agents: Codex has its own approval and sandbox settings; PACT installs nothing there yet,
