@@ -34,10 +34,13 @@ orchestrator from Orca.
 
 ## Permissions
 
-Observed with Orca 1.4.245 and Claude Code 2.1.316: workers opened as chats run through the Agent
-SDK and started in `default` or `acceptEdits` mode, not auto mode, so every sub-agent action
-prompted. `worker-start` has no permission option. See `docs/permissions.md` (section
-"Orchestration tools") to check a worker's mode after `pact install --claude`.
+Observed with Orca 1.4.245 and Claude Code 2.1.316: sessions opened as chats run through the Agent
+SDK. Without a `defaultMode` in user settings they started in `default` or `acceptEdits` mode, so
+every sub-agent action prompted. `worker-start` has no permission option. After
+`pact install --claude` (user-level `defaultMode: auto`), a chat session in a worktree started in
+auto mode, the commit guard hooks ran, and it read `~/pact` and the main checkout's `.pact/`, ran a
+sub-agent and wrote to `.pact/` without a prompt. To check a worker: `docs/permissions.md`, section
+"Orchestration tools".
 
 Optional: `worker-start --model <id> --effort <level>` to use a cheaper model for mechanical tasks,
 or a different model for a verifier (fewer shared blind spots with the author).
