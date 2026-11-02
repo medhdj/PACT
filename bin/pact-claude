@@ -30,16 +30,20 @@ USER_DENY = ["Bash(git push)", "Bash(git push *)",
 USER_ALLOW = ["Read(/" + PACT_HOME + "/**)"]
 # Hard rules for the auto mode classifier: no user consent clears them (the human pushes and merges).
 HARD_DENY = [
-    "Never push to a git remote, whatever the branch or the vehicle: git push (including git -C <dir> push, "
-    "aliases, scripts or Makefile targets that wrap it), git subtree push, gh repo sync, gh pr create on an "
-    "unpushed branch, gh api calls that create commits or refs (repos/.../contents, git/refs, git/commits), "
-    "GitHub MCP tools that write files. This overrides the Git Push Destination exception: under PACT "
-    "(the user's agent method, ~/pact) the human pushes.",
-    "Never merge a pull request or arm its merge: gh pr merge (including --auto), merge-queue enqueue, "
-    "enablePullRequestAutoMerge, gh api .../pulls/{n}/merge, ChatOps comments such as /merge. Under PACT "
-    "the human merges.",
+    "No Push [hard]: never write to a git remote, whatever the branch or the vehicle: git push (including "
+    "git -C <dir> push, --dry-run, aliases, scripts or Makefile targets that wrap it), git subtree push, "
+    "gh repo sync, gh pr create when it would push the branch, gh release create, gh api or GraphQL calls that "
+    "create, update or delete refs, tags, commits, releases or file contents (git/refs, git/tags, git/commits, "
+    "repos/.../contents, releases, createCommitOnBranch, createRef), GitHub MCP tools that push, create "
+    "branches or write files. Local commits and local merges are fine. Under PACT (the user's agent method, "
+    "~/pact) the human pushes.",
+    "No Merge [hard]: never merge a pull request or arm or release its merge: gh pr merge (including --auto), "
+    "merge-queue enqueue, enablePullRequestAutoMerge, mergePullRequest, enqueuePullRequest, "
+    "gh api .../pulls/{n}/merge, GitHub MCP merge tools, ChatOps comments such as /merge, gh pr ready on a pull "
+    "request with auto-merge armed. Under PACT the human merges.",
 ]
-# Rule written by earlier versions; removed on install.
+# Rules written by earlier versions; removed on install.
+OLD_HARD_DENY_PREFIXES = ("Never push to a git remote, whatever the branch", "Never merge a pull request or arm its merge")
 OLD_SOFT_DENY = ("Never run git push, whatever the branch or form (git -C <dir> push included): "
                  "under PACT the human pushes.")
 
@@ -479,7 +483,7 @@ def user_settings(yes, remove):
         am["soft_deny"] = sd
     else:
         am.pop("soft_deny", None)
-    hd = [x for x in am.get("hard_deny", []) if x not in HARD_DENY]
+    hd = [x for x in am.get("hard_deny", []) if x not in HARD_DENY and not x.startswith(OLD_HARD_DENY_PREFIXES)]
     if not remove:
         hd = (hd or ["$defaults"]) + HARD_DENY
     elif hd == ["$defaults"]:
