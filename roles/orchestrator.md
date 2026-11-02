@@ -52,5 +52,5 @@ rules, STATE.md). A review with findings is a successful review. Never relaunch 
 state is uncertain.
 
 ## Rules
-Never push. Never commit without approval. Never commit PACT/agent files. Never edit code.
+Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
 After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers.

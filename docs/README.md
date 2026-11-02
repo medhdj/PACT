@@ -5,8 +5,9 @@ agents (Claude Code, Codex, Cursor, …). It defines who does what, how work is 
 knowledge is kept, and when a human decides. It is independent of the agent, of the tool used to run
 several agents, and of the project.
 
-PACT is made of plain Markdown files and a small shell helper. Agents read the files; nothing runs in
-the background.
+PACT is made of plain Markdown files and a small helper. Agents read the files; nothing runs in
+the background. For Claude Code, the helper also installs permission settings and a commit guard
+that checks agent commits.
 
 ## Read in this order
 
@@ -17,6 +18,7 @@ the background.
 | 3 | [Setting up a project](project-setup.md) | Creating and filling a project profile and knowledge base |
 | 4 | [Workflows](workflows.md) | Step-by-step: study, chantier, bug fix, review, lead, handoff |
 | 5 | [Multi-agent orchestration](orchestration.md) | Running workers in parallel, with Orca or by hand |
+|   | [Permissions and the commit guard](permissions.md) | Fewer prompts, hard limits on push and secrets, guarded agent commits |
 | 6 | [Migration guide](migration.md) | Adopting PACT on existing projects, agent files and work in progress |
 |   | [Worked example: Android project](example-migration.md) | A real migration, anonymized: findings, surprises, lessons |
 | 7 | [Reference](reference.md) | Every file, template, role and CLI command |
@@ -53,3 +55,4 @@ the background.
 | **Hot file** | A file many tasks tend to touch (build config, manifest, navigation graph…). Never edited by two tasks at once. |
 | **Risk zone** | Code where mistakes are costly (auth, payment, data, CI…). Requires closer human review. |
 | **Gate** | A point where work stops until a human decides. |
+| **Commit guard** | A Claude Code hook installed by PACT that checks each agent commit against the profile's git rules. |

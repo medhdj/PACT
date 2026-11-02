@@ -24,4 +24,4 @@ The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of 
 ## Don't
 - Don't refactor beyond the fix.
 - If the cause is in a risk zone or the fix is not small, stop and ask.
-- Never commit or push without approval.
+- Never push. Commit only as CORE rule 7 allows.

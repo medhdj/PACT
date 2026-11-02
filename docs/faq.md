@@ -29,8 +29,15 @@ List it as a hot file in the profile. The orchestrator then runs those tasks one
 the second starting from the first one's result.
 
 **Who commits?**
-Agents never push and commit only with human approval. Whether `.pact/` itself is committed is the
-project's decision, written in its profile's git rules.
+Agents never push. They commit only with human approval, unless the profile sets agent commits to
+`guarded`: then a commit guard checks each commit (forbidden files, secrets, message format) and asks
+you only for risk-zone files. See [Permissions](permissions.md). Whether `.pact/` itself is
+committed is the project's decision, written in its profile's git rules.
+
+**I have to approve permissions for every agent and sub-agent. Is that expected?**
+No. Approving every action does not protect much: people end up approving almost everything
+without reading. Run `pact install --claude` (auto mode, deny rules, commit guard) and
+`pact permissions` in the project, then `pact doctor`. Details and limits: [Permissions](permissions.md).
 
 **I work in a worktree; where are the project's PACT files?**
 In the `.pact/` of the repository's main checkout. Agents find it through git, so all worktrees

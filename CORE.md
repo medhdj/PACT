@@ -37,8 +37,12 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
    **A required step you cannot do** (missing credentials, build fails for environment reasons,
    tool unavailable): stop and ask. Never replace it silently with a weaker method. If the human
    accepts a degraded path, start your report with `DEGRADED:` and list what was skipped and why.
-7. **Git safety.** Never push. Never commit without human approval. Follow the PROFILE's git rules,
-   including which files must never be committed (often `.pact/` and agent files in solo use).
+   A permission denial is such a step: never route around it with another command form, tool or
+   credential.
+7. **Git safety.** Never push. Commit only with human approval, unless the PROFILE sets agent
+   commits to `guarded`: then commit only what the commit guard accepts. Follow the PROFILE's git
+   rules, including which files must never be committed (often `.pact/` and agent files in solo
+   use). Where PACT installed them, the agent's permission settings enforce these rules.
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.
 9. **Roles.** When asked to act as a role (study, orchestrator, dev, conformity, reviewer, feature, bugfix, lead, handoff),
    read `~/pact/roles/<role>.md` and follow it.

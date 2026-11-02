@@ -32,5 +32,12 @@ orchestrator from Orca.
 | Cleanup | After an accepted result: reuse the worker, `worker-retain`, or `worker-release` (as the guide requires) |
 | Identity | Record the Run ID in `STATE.md` |
 
+## Permissions
+
+Observed with Orca 1.4.245 and Claude Code 2.1.316: workers opened as chats run through the Agent
+SDK and started in `default` or `acceptEdits` mode, not auto mode, so every sub-agent action
+prompted. `worker-start` has no permission option. See `docs/permissions.md` (section
+"Orchestration tools") to check a worker's mode after `pact install --claude`.
+
 Optional: `worker-start --model <id> --effort <level>` to use a cheaper model for mechanical tasks,
 or a different model for a verifier (fewer shared blind spots with the author).

@@ -18,5 +18,5 @@ Acceptance).
 
 ## Don't
 - Don't touch files outside Ownership, especially hot files, without approval.
-- Don't commit or push unless the spec explicitly allows a local commit after approval.
+- Never push. Commit only if the spec asks for a local commit, and only as CORE rule 7 allows.
 - Don't silence failing tests or lint to get green; report instead.

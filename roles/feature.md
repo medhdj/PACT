@@ -29,4 +29,4 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
 - Don't grow the scope beyond the approved mini-spec; if it must grow, stop and re-approve.
 - Don't refactor unrelated code.
 - Don't silence failing tests or lint to get green; report instead.
-- Never commit or push without approval.
+- Never push. Commit only as CORE rule 7 allows.

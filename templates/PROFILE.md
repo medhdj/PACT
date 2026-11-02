@@ -39,9 +39,14 @@ last-updated: <YYYY-MM-DD>
 ## Git rules for agents
 - Base branch: <develop | main>
 - Branch naming: <feature/…, fix/…, poc/…>
-- Never push. Commit only with human approval.
+- Never push.
+- Agent commits: <human approval | guarded> (guarded: the commit guard checks every agent commit; ~/pact/docs/permissions.md)
+- Commit message (regex, first line): <in backticks, e.g. `^(PROJ-[0-9]+|NO-TICKET) \| .+`>
+- Commit trailers forbidden: <e.g. Co-Authored-By, or none>
 - `.pact/` is: <committed with the project | local only (ignored)>
-- Never committed by agents: <e.g. .pact/ when local, CLAUDE.local.md, .claude/, .orca/>
+- Never committed by agents: <globs in backticks, e.g. `.pact/` when local, `CLAUDE.local.md`, `.claude/`, `.orca/`>
+- Commit needs a human (globs): <risk-zone and hot-file paths in backticks, e.g. `.github/workflows/**`, `**/auth/**`>
+- Secret files (never read): <globs in backticks, e.g. `*.jks`, `.env*`; then run `pact permissions`>
 
 ## Tooling
 - Orchestration: <none | tool with an adapter in ~/pact/adapters/, e.g. orca>

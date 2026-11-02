@@ -48,13 +48,15 @@ Projects are cloned as usual, wherever you keep them. If a project already has a
 |---|---|---|
 | Claude Code | Adds an import of `~/pact/CORE.md` to `~/.claude/CLAUDE.md` (inside a marked `PACT` block) | Every new Claude Code session loads the core rules |
 | Claude Code | Creates the commands `/pact-study`, `/pact-orchestrator`, `/pact-reviewer`, `/pact-feature`, `/pact-bugfix`, `/pact-lead`, `/pact-handoff` in `~/.claude/skills/` | Roles one command away |
+| Claude Code | Shows a diff of `~/.claude/settings.json` and applies it after you confirm (backup kept): auto mode by default, deny `git push` and keystore reads, read access to `~/pact`, the commit guard hooks | Few permission prompts, hard limits that hold in every mode. See [Permissions](permissions.md) |
 | Codex | Adds a pointer to `~/pact/CORE.md` in `~/.codex/AGENTS.md` (inside a marked block) | Every new Codex session loads the core rules |
 
 Without options, `pact install` connects every agent it detects. With `--claude` and/or `--codex`, it
 connects only those, even if not detected. Running it again is safe: it replaces its own block
 instead of duplicating it. Already-open sessions are not affected; start a new session.
 
-`pact uninstall` removes these changes and leaves `~/pact` untouched.
+`pact uninstall` removes these changes and leaves `~/pact` untouched (it keeps
+`permissions.defaultMode` as is).
 
 ### Other agents
 

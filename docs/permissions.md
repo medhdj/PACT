@@ -1,0 +1,138 @@
+# Permissions and the commit guard
+
+PACT's git and secret rules (CORE rule 7) are text the agent should follow. This page covers how
+`pact` makes Claude Code *enforce* them, so that agents and their sub-agents can work without a
+permission prompt at every step.
+
+## Why not approve every action
+
+With per-action approval, people end up approving almost everything without reading: Anthropic
+measured that users accept 93% of permission prompts
+([Claude Code auto mode](https://www.anthropic.com/research/claude-code-auto-mode)). With an
+orchestrator, workers and sub-agents, the prompts multiply and protect even less.
+
+PACT puts the protection where it holds instead:
+- **Hard limits** (deny rules) for what must never happen: push, reading keystores.
+- **A commit guard** that checks every agent commit against the project's rules.
+- **A classifier** (Claude Code auto mode) for everything else.
+- **Independent verification and the human gate** for the content of the change (MANIFEST,
+  "Three levels of verification").
+- **The push** stays human: nothing leaves the machine without you.
+
+## What PACT installs
+
+| Where | Command | Content |
+|---|---|---|
+| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push` and reading `*.jks`, `*.keystore`, `*.p12`; read access to `~/pact`; an auto-mode rule against any push; the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
+| `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's *Secret files* |
+
+Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
+into your existing settings (other hooks, rules and keys are kept) and can be re-run safely.
+`pact uninstall` removes the user-level entries, except `defaultMode`.
+
+The auto mode configuration is read only from user (or managed) settings, never from a project's
+files: a repository cannot widen its own permissions. An agent cannot do it either: the classifier
+blocks an agent that edits its own permission settings. You run these commands yourself.
+
+## The commit guard
+
+Activated per project in the PROFILE (*Git rules for agents*):
+
+```
+- Agent commits: guarded
+- Commit message (regex, first line): `^(PROJ-[0-9]+|NO-TICKET) \| .+`
+- Commit trailers forbidden: Co-Authored-By
+- Never committed by agents: `.pact/`, `.claude/`, `*.jks`
+- Commit needs a human (globs): `.github/workflows/**`, `**/auth/**`, `gradle/libs.versions.toml`
+- Secret files (never read): `*.jks`, `.env*`
+```
+
+Globs: `*` also matches `/`; `dir/` matches anything below a `dir` folder; a pattern without `/`
+matches the file name anywhere.
+
+With `Agent commits: human approval` (the default), every agent commit asks you. With `guarded`:
+
+| Before the commit (`guard-pre`) | Result |
+|---|---|
+| Not a single `git commit` command (chained with `git add`, `cd … &&`, variables) | **Refused**, with the reason: the guard must see exactly what is committed |
+| Pathspec, `--include`, `--only`, `--patch` | **Asks you** (cannot be checked) |
+| A staged file is in *Never committed by agents* | **Refused** |
+| An added line looks like a secret (private key, cloud or Git provider token, API key) | **Refused**; never printed |
+| The message (`-m`, or a quoted heredoc) does not match the regex, or has a forbidden trailer | **Refused** |
+| An added line looks like a hard-coded password or token | **Asks you** |
+| A staged file is in *Commit needs a human* | **Asks you** |
+| Otherwise | **Allowed** without a prompt |
+
+After the commit (`guard-post`), the guard re-checks the commit actually made (message, files). This
+covers messages it could not read beforehand (`-F`, `--amend` without `-m`). If something is wrong,
+it tells the agent how to fix it locally; nothing has left the machine.
+
+A refusal goes back to the agent with its reason. CORE rule 6 applies: the agent fixes the problem
+or stops and asks; it never looks for another way around.
+
+## Choosing how firm a rule is
+
+| Boundary | Mechanism | Holds |
+|---|---|---|
+| Must never happen | `permissions.deny` | In every mode, before anything else. Literal match only: `git -C dir push` does not match `git push *` |
+| Ask a human every time | `permissions.ask`, or a guard "ask" | In every mode |
+| Project rules on commits | Commit guard | For every agent commit; refuses command forms it cannot check |
+| Everything else | Auto mode classifier | Most of the time: it misses about 17% of overeager actions (Anthropic's figure) |
+| Conventions and intent | CORE and CLAUDE.md (the classifier reads them too) | While the instruction is in context |
+
+The push has three layers: the deny rule, the auto-mode rule, and CORE in every session.
+
+## Trusted environment (per machine)
+
+By default, auto mode trusts only the current repository and its remotes. Tell it about your
+organization (GitHub org, ticketing, internal package registries):
+
+```bash
+claude                       # then: /auto-mode-setup  (drafts entries; you accept or discard)
+claude auto-mode config      # check the effective configuration
+```
+
+PACT does not write these entries: they widen trust and depend on the machine. Keep `"$defaults"` in
+any list you edit, or you discard the built-in rules.
+
+## Orchestration tools
+
+Workers launched by an orchestration tool may not start in auto mode. Interactive terminal sessions
+start in auto mode; sessions started through the Agent SDK use the configured `defaultMode`, if the
+tool loads user settings. Check a worker's transcript:
+
+```bash
+grep -o '"permissionMode":"[a-zA-Z]*"' ~/.claude/projects/<worker project>/*.jsonl | sort | uniq -c
+```
+
+The adapter of each tool records what was observed (`adapters/<tool>.md`).
+
+## Protection against mistakes, backdoors and security issues
+
+No single layer is enough; together they cover each other:
+
+| Layer | Catches | Limit |
+|---|---|---|
+| Commit guard | Forbidden files, common secret formats, wrong message, risk-zone files (asks you) | Pattern-based secret detection, not a full scanner |
+| Conformity verifier | Files outside the task's ownership, changes nobody asked for | An LLM: can miss what looks legitimate |
+| Reviewer | Bugs, regressions, security issues | Same model family as the author: some shared blind spots (a different model helps) |
+| Human gate | Your reading of the verdicts and of the risk-zone diffs | Only as good as the reading |
+| Your push | Last look at `git log -p origin/<base>..` before anything leaves | Mandatory in practice: agents cannot push |
+| Pull request review and CI | Another human, tests, lint | Outside PACT |
+
+What remains: a subtle, plausible change in an ordinary file that passes both verifiers and the
+human readers. That is the same residual risk as with human-written code. Keep diffs that touch
+risk zones small.
+
+## Limits
+
+- The guard needs `python3`. It reads only simple commands, by design.
+- Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
+  `grep -r` over a folder.
+- Other agents: Codex has its own approval and sandbox settings; PACT installs nothing there yet,
+  and CORE's rules apply as text.
+
+References: [Configure permissions](https://code.claude.com/docs/en/permissions),
+[Permission modes](https://code.claude.com/docs/en/permission-modes),
+[Configure auto mode](https://code.claude.com/docs/en/auto-mode-config),
+[Hooks](https://code.claude.com/docs/en/hooks).

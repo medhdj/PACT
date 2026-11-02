@@ -52,11 +52,13 @@ has_agent() {
 # No flag: every detected agent. --claude / --codex: only those (installed even if not detected).
 cmd_install() {
   local want_claude="" want_codex="" explicit=""
+  YES=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --claude) want_claude=1; explicit=1 ;;
       --codex)  want_codex=1;  explicit=1 ;;
-      *) die "unknown option $1 (use --claude and/or --codex)" ;;
+      --yes)    YES="--yes" ;;
+      *) die "unknown option $1 (use --claude, --codex, --yes)" ;;
     esac
     shift
   done
@@ -88,6 +90,10 @@ EOF
   done
   add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
   echo "Claude Code: skills pact-{${ENTRY_ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
+  # Permissions: auto mode, deny push and keystore reads, commit guard hooks (docs/permissions.md).
+  command -v python3 >/dev/null 2>&1 || { echo "Claude Code permissions: skipped (python3 not found)"; return 0; }
+  "$PACT_HOME/bin/pact-claude" user-settings $YES \
+    || echo "Claude Code permissions: not applied (re-run: pact install --claude)"
 }
 
 install_codex() {
@@ -97,6 +103,10 @@ install_codex() {
 
 cmd_uninstall() {
   for role in $ROLES; do rm -rf "$HOME/.claude/skills/pact-$role"; done
+  if command -v python3 >/dev/null 2>&1; then
+    "$PACT_HOME/bin/pact-claude" user-settings --remove \
+      || echo "Claude Code permissions: left in place"
+  fi
   strip_block "$HOME/.claude/CLAUDE.md"
   strip_block "$HOME/.codex/AGENTS.md"
   echo "PACT adapters removed (your ~/pact files are untouched)."
@@ -118,7 +128,7 @@ cmd_init() {
   sed -e "s|<project>|$name|g" -e "s|<YYYY-MM-DD>|$(date +%F)|" "$PACT_HOME/templates/PROFILE.md" > "$dir/PROFILE.md"
   cp "$PACT_HOME/templates/knowledge/"*.md "$dir/knowledge/"
   echo "Created $dir"
-  echo "Next: fill $dir/PROFILE.md (see ~/pact/docs/project-setup.md)."
+  echo "Next: fill $dir/PROFILE.md (see ~/pact/docs/project-setup.md), then run: pact permissions"
   echo "Git: decide whether .pact/ is committed with the project or kept local (e.g. .gitignore or .git/info/exclude)."
 }
 
@@ -145,6 +155,12 @@ cmd_link() {
   echo "Wrote $top/AGENTS.md. Git: commit it or keep it local, per the project's rules."
 }
 
+# Claude Code project settings: .pact/ as a working directory, deny reads of the PROFILE's secret files.
+cmd_permissions() {
+  command -v python3 >/dev/null 2>&1 || die "python3 is required"
+  "$PACT_HOME/bin/pact-claude" project-settings "$@"
+}
+
 cmd_doctor() {
   echo "PACT_HOME: $PACT_HOME"
   [ -f "$HOME/.claude/CLAUDE.md" ] && grep -qF "$IMPORT_LINE" "$HOME/.claude/CLAUDE.md" \
@@ -156,6 +172,8 @@ cmd_doctor() {
     if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"
     else echo "Project PACT folder: none (run: pact init)"; fi
   fi
+  if command -v python3 >/dev/null 2>&1; then "$PACT_HOME/bin/pact-claude" doctor || true; fi
+  return 0
 }
 
 case "${1:-}" in
@@ -164,14 +182,19 @@ case "${1:-}" in
   init)         cmd_init ;;
   new-chantier) shift; cmd_new_chantier "$@" ;;
   link)         cmd_link ;;
+  permissions)  shift; cmd_permissions "$@" ;;
   doctor)       cmd_doctor ;;
   *) cat <<EOF
 usage: pact <command>
-  install [--claude] [--codex]   connect PACT to detected agents (or only the ones given)
+  install [--claude] [--codex] [--yes]
+                                 connect PACT to detected agents (or only the ones given);
+                                 for Claude Code, also shows and applies the permission settings
   uninstall                      remove the agent connections
   init                           create .pact/ in the current repository's main checkout
   new-chantier <chantier>        create .pact/chantiers/<chantier>/ with STATE.md
   link                           write an AGENTS.md pointing to CORE (for other agents)
+  permissions [--yes]            Claude Code project settings: .pact/ writable without prompts,
+                                 reads of the PROFILE's secret files denied
   doctor                         show install status and the project's PACT folder
 EOF
   ;;

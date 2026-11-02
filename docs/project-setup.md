@@ -59,8 +59,10 @@ Fill .pact/PROFILE.md (in the main checkout) for this repository.
 - Risk zones: auth, payment, personal data, security, CI/release, data migrations, and anything
   this codebase treats as critical.
 - Conventions: architecture pattern, naming, testing style, anything a newcomer gets wrong.
-- Git rules: base branch, branch naming, whether .pact/ is committed or local.
-  Keep "never push" and "commit only with approval".
+- Git rules: base branch, branch naming, whether .pact/ is committed or local, the commit
+  message format as a regex (from the project's conventions and git history), files agents never
+  commit, risk-zone and hot-file paths as globs, secret files agents must never read.
+  Keep "never push" and "Agent commits: human approval"; the human decides on "guarded".
 - Keep the whole file to one screen. Mark anything you are unsure about with (?).
 Do not modify anything else in the repository. Show me the result.
 ```

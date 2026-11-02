@@ -17,6 +17,7 @@
 │   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
 └── bin/pact                    helper CLI
+    bin/pact-claude             Claude Code: commit guard hooks, permission settings, doctor checks
 
 <project main checkout>/.pact/  project layer (committed or local: the project decides)
 ├── PROFILE.md
@@ -58,7 +59,7 @@
 | Risk zones | Paths requiring line-by-line human review |
 | Conventions | Architecture, naming, testing style |
 | Environment & parallelism | New worktree setup (command, or "none"); max parallel workers; shared resources (ports, DB, emulator) |
-| Git rules for agents | Base branch, branch naming, commit/push rules, whether `.pact/` is committed, files agents never commit |
+| Git rules for agents | Base branch, branch naming, never push, agent commits (`human approval` or `guarded`), commit message regex, forbidden trailers, whether `.pact/` is committed, files agents never commit, paths whose commits need a human, secret files never read. Globs in backticks: the commit guard and `pact permissions` read them |
 | Tooling | Orchestration tool, ticketing, review rules location |
 | Knowledge index | Links to `knowledge/` files |
 
@@ -96,7 +97,7 @@ Internal roles, never started by hand: **dev** (orchestrator workers) and **conf
 verifications). Internal procedures: `roles/verification.md`, `roles/reviewer-external.md`.
 With an agent that has no `/pact-…` commands: *"Read ~/pact/roles/<role>.md and follow it."*
 
-The shell helper (`pact install`, `init`, `new-chantier`, `link`, `doctor`) sets things up; see
+The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doctor`) sets things up; see
 [CLI](#cli-pact).
 
 ## Roles
@@ -117,12 +118,13 @@ The shell helper (`pact install`, `init`, `new-chantier`, `link`, `doctor`) sets
 
 | Command | Description |
 |---|---|
-| `pact install [--claude] [--codex]` | Connect PACT to every detected agent, or only to the ones given |
+| `pact install [--claude] [--codex] [--yes]` | Connect PACT to every detected agent, or only to the ones given. For Claude Code, also shows and applies the permission settings (`--yes`: without asking) |
 | `pact uninstall` | Remove the agent connections (keeps `~/pact`) |
 | `pact init` | In a repository: create `.pact/` in its main checkout from the templates (no git changes) |
 | `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md` and `reports/` |
 | `pact link` | Write an `AGENTS.md` pointing to CORE in the current worktree (for other agents) |
-| `pact doctor` | Show which agents are connected and the current repository's PACT folder |
+| `pact permissions [--yes]` | In a repository: Claude Code local settings of the main checkout (`.pact/` as a working directory, reads of the PROFILE's secret files denied) |
+| `pact doctor` | Show which agents are connected, the permission settings, and the current repository's PACT folder |
 
 Environment variable: `PACT_HOME` (default `~/pact`) changes where the CLI looks. Note that `CORE.md`
 and the roles reference `~/pact` directly, so keep PACT there for normal use.

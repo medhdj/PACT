@@ -1,0 +1,569 @@
+#!/usr/bin/env -S python3 -I
+"""PACT x Claude Code: commit guard hooks and permission settings.
+
+  pact-claude guard-pre | guard-post       hook entry points (hook JSON on stdin)
+  pact-claude user-settings [--yes] [--remove]
+  pact-claude project-settings [--yes]
+  pact-claude doctor
+
+The guard reads the project's PROFILE ("Git rules for agents"). It never prints secret values.
+"""
+import difflib
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+PACT_HOME = os.path.abspath(os.environ.get("PACT_HOME") or os.path.expanduser("~/pact"))
+SELF = os.path.join(PACT_HOME, "bin", "pact-claude")
+USER_SETTINGS = os.path.expanduser("~/.claude/settings.json")
+
+USER_DENY = ["Bash(git push)", "Bash(git push *)",
+             "Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)"]
+USER_ALLOW = ["Read(/" + PACT_HOME + "/**)"]
+SOFT_DENY = ("Never run git push, whatever the branch or form (git -C <dir> push included): "
+             "under PACT the human pushes.")
+
+STRONG_SECRETS = [
+    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    ("AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
+    ("GitHub token", r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})"),
+    ("GitLab token", r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    ("Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    ("API secret key", r"\bsk-(ant-)?[A-Za-z0-9_-]{32,}"),
+    ("Google API key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
+]
+WEAK_SECRETS = [
+    ("hard-coded secret",
+     r"(?i)(password|passwd|secret|api[_-]?key|token)\w*[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']"),
+]
+
+COMMIT_RE = re.compile(
+    r"(?:^|[\s;&|(])git(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?=\s|$)")
+HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
+
+
+def die(msg):
+    print("pact: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def git(cwd, *args):
+    try:
+        r = subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def main_checkout(cwd):
+    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return os.path.dirname(common.strip()) if common else None
+
+
+# ---------------------------------------------------------------- PROFILE
+
+class Profile:
+    def __init__(self, text):
+        self.guarded = (self._value(text, "Agent commits:") or "").lower().startswith("guarded")
+        regex = self._items(text, "Commit message")
+        self.message_re = regex[0] if regex else None
+        self.trailers = [t.strip(" `") for t in (self._value(text, "Commit trailers forbidden:") or "").split(",")
+                         if t.strip(" `")]
+        self.never = self._items(text, "Never committed by agents:")
+        self.human = self._items(text, "Commit needs a human")
+        self.secrets = self._items(text, "Secret files (never read):")
+
+    @staticmethod
+    def _block(text, label):
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("- " + label):
+                block = [line]
+                for nxt in lines[i + 1:]:
+                    if nxt.startswith("  ") and not nxt.lstrip().startswith("- "):
+                        block.append(nxt.strip())
+                    else:
+                        break
+                return " ".join(block)
+        return None
+
+    def _value(self, text, label):
+        block = self._block(text, label)
+        return block.split(":", 1)[1].strip() if block and ":" in block else None
+
+    def _items(self, text, label):
+        block = self._block(text, label)
+        return re.findall(r"`([^`]+)`", block) if block else []
+
+
+def load_profile(top):
+    main = main_checkout(top)
+    path = os.path.join(main, ".pact", "PROFILE.md") if main else None
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return Profile(f.read())
+
+
+def matches(path, pattern):
+    """`*` also matches `/`. `dir/` matches anything below it, at any depth; no `/` matches the basename."""
+    pattern = pattern.strip()
+    if pattern.endswith("/"):
+        d = pattern.rstrip("/")
+        return fnmatch.fnmatchcase(path, d + "/*") or fnmatch.fnmatchcase(path, "*/" + d + "/*")
+    if "/" not in pattern:
+        return fnmatch.fnmatchcase(os.path.basename(path), pattern)
+    if pattern.startswith("**/") and fnmatch.fnmatchcase(path, pattern[3:]):
+        return True
+    return fnmatch.fnmatchcase(path, pattern)
+
+
+# ---------------------------------------------------------------- command parsing
+
+def simple_tokens(cmd):
+    """Tokens of a single simple command, or None if it has operators, substitutions or variables.
+    The only substitution allowed is a quoted heredoc message: "$(cat <<'EOF' ... EOF)"."""
+    toks, cur, has, i, n = [], [], False, 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and i + 1 < n:
+            if cmd[i + 1] != "\n":
+                cur.append(cmd[i + 1])
+                has = True
+            i += 2
+            continue
+        if c in " \t":
+            if has:
+                toks.append("".join(cur))
+                cur, has = [], False
+            i += 1
+            continue
+        if c == "'":
+            j = cmd.find("'", i + 1)
+            if j < 0:
+                return None
+            cur.append(cmd[i + 1:j])
+            has, i = True, j + 1
+            continue
+        if c == '"':
+            j, buf = i + 1, []
+            while j < n and cmd[j] != '"':
+                if cmd[j] == "\\" and j + 1 < n and cmd[j + 1] in '"\\$`':
+                    buf.append(cmd[j + 1])
+                    j += 2
+                    continue
+                if cmd[j] == "`":
+                    return None
+                if cmd[j] == "$":
+                    m = HEREDOC_START.match(cmd, j)
+                    if not m:
+                        return None
+                    end = re.compile(r"\n[ \t]*" + re.escape(m.group(1)) + r"[ \t]*\n[ \t]*\)").search(cmd, m.end() - 1)
+                    if not end:
+                        return None
+                    buf.append(cmd[m.end():end.start()])
+                    j = end.end()
+                    continue
+                buf.append(cmd[j])
+                j += 1
+            if j >= n:
+                return None
+            cur.append("".join(buf))
+            has, i = True, j + 1
+            continue
+        if c in ";&|<>\n`$(){}*?[":
+            return None
+        cur.append(c)
+        has = True
+        i += 1
+    if has:
+        toks.append("".join(cur))
+    return toks
+
+
+VALUE_LONG = {"--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date",
+              "--fixup", "--squash", "--template", "--cleanup", "--trailer"}
+
+
+def parse_commit(toks):
+    """{'dir', 'message' (None if unknown), 'all', 'amend', 'unverifiable'} or None if not `git [opts] commit`."""
+    if not toks or toks[0] != "git":
+        return None
+    info = {"dir": None, "message": None, "all": False, "amend": False, "unverifiable": None}
+    i = 1
+    while i < len(toks) and toks[i] != "commit":
+        t = toks[i]
+        if t in ("-C", "-c") and i + 1 < len(toks):
+            if t == "-C":
+                info["dir"] = toks[i + 1]
+            i += 2
+        elif t.startswith("-"):
+            i += 1
+        else:
+            return None
+    if i >= len(toks):
+        return None
+    msgs, unknown_msg, args, i = [], False, toks[i + 1:], 0
+    while i < len(args):
+        t = args[i]
+        nxt = args[i + 1] if i + 1 < len(args) else None
+        if t == "--":
+            info["unverifiable"] = "a pathspec"
+            break
+        if t.startswith("--"):
+            name, _, val = t.partition("=")
+            if name in ("--all",):
+                info["all"] = True
+            elif name == "--amend":
+                info["amend"] = True
+            elif name in ("--include", "--only", "--pathspec-from-file", "--interactive", "--patch"):
+                info["unverifiable"] = name
+            elif name in VALUE_LONG:
+                if not val:
+                    val, i = nxt, i + 1
+                if name == "--message":
+                    msgs.append(val or "")
+                elif name in ("--file", "--reuse-message", "--reedit-message", "--fixup", "--squash"):
+                    unknown_msg = True
+        elif t.startswith("-") and len(t) > 1:
+            j = 1
+            while j < len(t):
+                ch = t[j]
+                if ch in "mFCct":
+                    val = t[j + 1:] or nxt
+                    if not t[j + 1:]:
+                        i += 1
+                    if ch == "m":
+                        msgs.append(val or "")
+                    elif ch in "FCc":
+                        unknown_msg = True
+                    break
+                if ch == "a":
+                    info["all"] = True
+                elif ch in "iop":
+                    info["unverifiable"] = "-" + ch
+                j += 1
+        else:
+            info["unverifiable"] = "a pathspec"
+            break
+        i += 1
+    if msgs and not unknown_msg:
+        info["message"] = "\n\n".join(msgs)
+    return info
+
+
+def check_message(msg, prof):
+    problems = []
+    first = msg.strip().splitlines()[0] if msg.strip() else ""
+    if prof.message_re:
+        try:
+            ok = re.search(prof.message_re, first)
+        except re.error:
+            ok = True
+            problems.append("the PROFILE commit regex is invalid; fix the PROFILE")
+        if not ok:
+            problems.append("first line %r does not match the project format `%s`" % (first, prof.message_re))
+    for t in prof.trailers:
+        if re.search(r"(?im)^\s*" + re.escape(t) + r"\s*:", msg):
+            problems.append("forbidden trailer `%s:`" % t)
+    return problems
+
+
+# ---------------------------------------------------------------- hooks
+
+def read_hook_input():
+    try:
+        return json.load(sys.stdin)
+    except ValueError:
+        return {}
+
+
+def decide(decision, reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "permissionDecision": decision,
+                                             "permissionDecisionReason": reason}}))
+
+
+def commit_context(inp):
+    cmd = (inp.get("tool_input") or {}).get("command") or ""
+    if "commit" not in cmd or not COMMIT_RE.search(cmd):
+        return None
+    cwd = inp.get("cwd") or os.getcwd()
+    toks = simple_tokens(cmd)
+    info = parse_commit(toks) if toks else None
+    target = cwd
+    if info and info["dir"]:
+        target = os.path.join(cwd, os.path.expanduser(info["dir"]))
+    top = git(target, "rev-parse", "--show-toplevel")
+    if not top:
+        return None
+    top = top.strip()
+    prof = load_profile(top)
+    if prof is None:
+        return None
+    return info, top, prof
+
+
+def added_lines(top, all_tracked):
+    out = git(top, "diff", "--cached", "-U0", "--no-color") or ""
+    if all_tracked:
+        out += git(top, "diff", "-U0", "--no-color") or ""
+    current = None
+    for line in out.splitlines():
+        if line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("+") and current:
+            yield current, line[1:]
+
+
+def guard_pre():
+    ctx = commit_context(read_hook_input())
+    if not ctx:
+        return
+    info, top, prof = ctx
+    if not prof.guarded:
+        return decide("ask", "PACT: this project's PROFILE requires human approval for agent commits.")
+    if info is None:
+        return decide("deny", "PACT commit guard: run `git commit` as a command of its own: stage files in a "
+                              "separate command, use `git -C <dir>` instead of `cd`, and pass the message with -m "
+                              "(a quoted heredoc is fine). The guard must see exactly what is committed.")
+    if info["unverifiable"]:
+        return decide("ask", "PACT commit guard: a commit with %s cannot be checked; human approval needed."
+                      % info["unverifiable"])
+    files = set((git(top, "diff", "--cached", "--name-only") or "").split("\n"))
+    if info["all"]:
+        files |= set((git(top, "diff", "--name-only") or "").split("\n"))
+    files.discard("")
+    if not files and not info["amend"]:
+        return
+    bad = sorted(f for f in files if any(matches(f, p) for p in prof.never))
+    if bad:
+        return decide("deny", "PACT commit guard: never committed by agents (PROFILE): %s. "
+                              "Unstage with `git restore --staged <file>`." % ", ".join(bad))
+    strong, weak = set(), set()
+    for f, line in added_lines(top, info["all"]):
+        for label, rx in STRONG_SECRETS:
+            if re.search(rx, line):
+                strong.add("%s (%s)" % (f, label))
+        for label, rx in WEAK_SECRETS:
+            if re.search(rx, line):
+                weak.add("%s (%s)" % (f, label))
+    if strong:
+        return decide("deny", "PACT commit guard: possible secret in %s. Remove it from the change; if it is a "
+                              "false positive, stop and ask the human." % ", ".join(sorted(strong)))
+    if info["message"] is not None:
+        problems = check_message(info["message"], prof)
+        if problems:
+            return decide("deny", "PACT commit guard: " + "; ".join(problems) + ". Fix the message and retry.")
+    reasons = []
+    if weak:
+        reasons.append("possible hard-coded secret in " + ", ".join(sorted(weak)))
+    risky = sorted(f for f in files if any(matches(f, p) for p in prof.human))
+    if risky:
+        reasons.append("files that need a human (PROFILE): " + ", ".join(risky))
+    if reasons:
+        return decide("ask", "PACT commit guard: " + "; ".join(reasons) + ".")
+    decide("allow", "PACT commit guard: checks passed (files, secrets, message format).")
+
+
+def guard_post():
+    ctx = commit_context(read_hook_input())
+    if not ctx:
+        return
+    _, top, prof = ctx
+    if not prof.guarded:
+        return
+    out = git(top, "log", "-1", "--format=%ct%x00%B")
+    if not out or "\x00" not in out:
+        return
+    ct, msg = out.split("\x00", 1)
+    if time.time() - int(ct.strip() or 0) > 120:
+        return
+    problems = check_message(msg, prof)
+    files = (git(top, "show", "--name-only", "--format=", "HEAD") or "").split()
+    bad = sorted(f for f in files if any(matches(f, p) for p in prof.never))
+    if bad:
+        problems.append("files never committed by agents: " + ", ".join(bad))
+    if problems:
+        print(json.dumps({"decision": "block", "reason":
+                          "PACT commit guard, commit just made: " + "; ".join(problems) + ". Fix it now: "
+                          "`git commit --amend` for the message; for files, `git reset --soft HEAD~1`, unstage "
+                          "them, commit again. Never push."}))
+
+
+# ---------------------------------------------------------------- settings
+
+def load_json(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    try:
+        return json.loads(text) if text.strip() else {}
+    except ValueError:
+        die("%s is not valid JSON; fix it first" % path)
+
+
+def merge_list(container, key, add=(), remove=()):
+    lst = [x for x in container.get(key, []) if x not in remove and x not in add]
+    lst += list(add)
+    if lst:
+        container[key] = lst
+    else:
+        container.pop(key, None)
+
+
+def write_with_diff(path, old, new, yes):
+    if new == old:
+        print("%s: already up to date" % path)
+        return
+    a = json.dumps(old, indent=2, ensure_ascii=False).splitlines()
+    b = json.dumps(new, indent=2, ensure_ascii=False).splitlines()
+    print("\n".join(difflib.unified_diff(a, b, path + " (current)", path + " (with PACT)", lineterm="")))
+    if not yes:
+        if not sys.stdin.isatty():
+            die("not a terminal: read the diff above, then re-run with --yes to apply it")
+        if input("Apply these changes to %s? [y/N] " % path).strip().lower() not in ("y", "yes"):
+            print("Nothing changed.")
+            return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        backup = path + ".pact-backup-" + time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(path, backup)
+        print("Backup: " + backup)
+    tmp = path + ".pact-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(new, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+    print("Updated " + path)
+
+
+def is_pact_hook(entry):
+    return any("pact-claude guard-" in (h.get("command") or "") for h in entry.get("hooks", []))
+
+
+def user_settings(yes, remove):
+    old = load_json(USER_SETTINGS)
+    s = json.loads(json.dumps(old))
+    perms = s.setdefault("permissions", {})
+    merge_list(perms, "deny", () if remove else USER_DENY, USER_DENY)
+    merge_list(perms, "allow", () if remove else USER_ALLOW, USER_ALLOW)
+    if not remove:
+        perms["defaultMode"] = "auto"
+    am = s.setdefault("autoMode", {})
+    sd = [x for x in am.get("soft_deny", []) if x != SOFT_DENY]
+    if not remove:
+        sd = (sd or ["$defaults"]) + [SOFT_DENY]
+    elif sd == ["$defaults"]:
+        sd = []
+    if sd:
+        am["soft_deny"] = sd
+    else:
+        am.pop("soft_deny", None)
+    hooks = s.setdefault("hooks", {})
+    for event, name in (("PreToolUse", "pre"), ("PostToolUse", "post")):
+        lst = [e for e in hooks.get(event, []) if not is_pact_hook(e)]
+        if not remove:
+            lst.append({"matcher": "Bash", "hooks": [
+                {"type": "command", "command": "%s guard-%s" % (SELF, name), "timeout": 15}]})
+        if lst:
+            hooks[event] = lst
+        else:
+            hooks.pop(event, None)
+    for key in ("permissions", "autoMode", "hooks"):
+        if not s.get(key):
+            s.pop(key, None)
+    write_with_diff(USER_SETTINGS, old, s, yes)
+    if remove:
+        print("Note: permissions.defaultMode is left as is; change it yourself if needed.")
+
+
+def project_settings(yes):
+    main = main_checkout(os.getcwd())
+    if not main:
+        die("not inside a git repository")
+    prof_path = os.path.join(main, ".pact", "PROFILE.md")
+    if not os.path.isfile(prof_path):
+        die("no %s; run: pact init" % prof_path)
+    with open(prof_path, encoding="utf-8") as f:
+        prof = Profile(f.read())
+    rel = ".claude/settings.local.json"
+    if git(main, "ls-files", "--error-unmatch", rel) is not None:
+        die("%s is tracked by git; PACT writes only local, untracked settings" % rel)
+    path = os.path.join(main, rel)
+    old = load_json(path)
+    s = json.loads(json.dumps(old))
+    perms = s.setdefault("permissions", {})
+    merge_list(perms, "additionalDirectories", [os.path.join(main, ".pact")])
+    denies = ["Read(**/%s)" % g if "/" not in g else "Read(/%s)" % g.lstrip("/") for g in prof.secrets]
+    merge_list(perms, "deny", denies)
+    write_with_diff(path, old, s, yes)
+    if git(main, "check-ignore", "-q", rel) is None:
+        print("Warning: %s is not ignored by git; keep it out of commits (e.g. .git/info/exclude)." % rel)
+
+
+def one_off_rules(allow):
+    return [r for r in allow if r.startswith("Bash(") and re.search(r"(^Bash\(cd |;|&&|/tmp/|\| )", r)]
+
+
+def doctor():
+    s = load_json(USER_SETTINGS)
+    perms = s.get("permissions", {})
+    print("Claude Code permissions (%s):" % USER_SETTINGS)
+    print("  default mode: %s" % perms.get("defaultMode", "(not set)"))
+    missing = [d for d in USER_DENY if d not in perms.get("deny", [])]
+    print("  PACT deny rules: %s" % ("ok" if not missing else "missing " + ", ".join(missing)))
+    hooks = s.get("hooks", {})
+    ok = all(any(is_pact_hook(e) for e in hooks.get(ev, [])) for ev in ("PreToolUse", "PostToolUse"))
+    print("  commit guard hooks: %s" % ("ok" if ok else "missing (run: pact install --claude)"))
+    env = (s.get("autoMode") or {}).get("environment")
+    print("  auto mode trusted environment: %s" % ("configured" if env else
+          "defaults only (run /auto-mode-setup; see ~/pact/docs/permissions.md)"))
+    main = main_checkout(os.getcwd())
+    if not main:
+        return
+    prof_path = os.path.join(main, ".pact", "PROFILE.md")
+    if not os.path.isfile(prof_path):
+        return
+    with open(prof_path, encoding="utf-8") as f:
+        prof = Profile(f.read())
+    print("Project agent commits: %s" % ("guarded" if prof.guarded else "human approval"))
+    if prof.guarded and not prof.message_re:
+        print("  warning: no 'Commit message (regex…)' line in the PROFILE")
+    local = load_json(os.path.join(main, ".claude", "settings.local.json"))
+    lp = local.get("permissions", {})
+    pact_dir = os.path.join(main, ".pact")
+    print("Project settings: .pact/ %s" % ("is a working directory" if pact_dir in lp.get("additionalDirectories", [])
+                                           else "not a working directory (run: pact permissions)"))
+    stale = one_off_rules(lp.get("allow", []))
+    if stale:
+        print("  %d one-off allow rules in .claude/settings.local.json (one command each; safe to delete)" % len(stale))
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else ""
+    yes = "--yes" in args
+    if cmd == "guard-pre":
+        guard_pre()
+    elif cmd == "guard-post":
+        guard_post()
+    elif cmd == "user-settings":
+        user_settings(yes, "--remove" in args)
+    elif cmd == "project-settings":
+        project_settings(yes)
+    elif cmd == "doctor":
+        doctor()
+    else:
+        print(__doc__.strip())
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

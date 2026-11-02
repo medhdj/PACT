@@ -12,7 +12,7 @@ roles/         playbooks: study, orchestrator, dev, conformity, reviewer, featur
 adapters/      orchestration tools: orca, manual (contract in adapters/README.md)
 templates/     PROFILE, STATE, HANDOFF, TASKS, RETRO, knowledge/*
 docs/          documentation
-bin/pact       helper CLI
+bin/           helper CLI (pact) and Claude Code commit guard (pact-claude)
 ```
 
 Project-specific files (profile, knowledge, chantiers) live in each project, in a `.pact/` folder.
@@ -27,6 +27,7 @@ pact install                 # connect detected agents (or: --claude, --codex)
 
 cd ~/code/my-app
 pact init                    # create .pact/ for this project, then fill .pact/PROFILE.md
+pact permissions             # Claude Code: .pact/ writable without prompts, secret files unreadable
 pact doctor
 ```
 
