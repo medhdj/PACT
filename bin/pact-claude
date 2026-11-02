@@ -23,10 +23,25 @@ SELF = os.path.join(PACT_HOME, "bin", "pact-claude")
 USER_SETTINGS = os.path.expanduser("~/.claude/settings.json")
 
 USER_DENY = ["Bash(git push)", "Bash(git push *)",
-             "Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)"]
+             "Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)",
+             # GitHub MCP tools that write to the remote (no-op if the server is named differently)
+             "mcp__github__push_files", "mcp__github__create_or_update_file", "mcp__github__delete_file",
+             "mcp__github__merge_pull_request", "mcp__github__update_pull_request_branch"]
 USER_ALLOW = ["Read(/" + PACT_HOME + "/**)"]
-SOFT_DENY = ("Never run git push, whatever the branch or form (git -C <dir> push included): "
-             "under PACT the human pushes.")
+# Hard rules for the auto mode classifier: no user consent clears them (the human pushes and merges).
+HARD_DENY = [
+    "Never push to a git remote, whatever the branch or the vehicle: git push (including git -C <dir> push, "
+    "aliases, scripts or Makefile targets that wrap it), git subtree push, gh repo sync, gh pr create on an "
+    "unpushed branch, gh api calls that create commits or refs (repos/.../contents, git/refs, git/commits), "
+    "GitHub MCP tools that write files. This overrides the Git Push Destination exception: under PACT "
+    "(the user's agent method, ~/pact) the human pushes.",
+    "Never merge a pull request or arm its merge: gh pr merge (including --auto), merge-queue enqueue, "
+    "enablePullRequestAutoMerge, gh api .../pulls/{n}/merge, ChatOps comments such as /merge. Under PACT "
+    "the human merges.",
+]
+# Rule written by earlier versions; removed on install.
+OLD_SOFT_DENY = ("Never run git push, whatever the branch or form (git -C <dir> push included): "
+                 "under PACT the human pushes.")
 
 STRONG_SECRETS = [
     ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
@@ -457,15 +472,22 @@ def user_settings(yes, remove):
     if not remove:
         perms["defaultMode"] = "auto"
     am = s.setdefault("autoMode", {})
-    sd = [x for x in am.get("soft_deny", []) if x != SOFT_DENY]
-    if not remove:
-        sd = (sd or ["$defaults"]) + [SOFT_DENY]
-    elif sd == ["$defaults"]:
+    sd = [x for x in am.get("soft_deny", []) if x != OLD_SOFT_DENY]
+    if sd == ["$defaults"]:
         sd = []
     if sd:
         am["soft_deny"] = sd
     else:
         am.pop("soft_deny", None)
+    hd = [x for x in am.get("hard_deny", []) if x not in HARD_DENY]
+    if not remove:
+        hd = (hd or ["$defaults"]) + HARD_DENY
+    elif hd == ["$defaults"]:
+        hd = []
+    if hd:
+        am["hard_deny"] = hd
+    else:
+        am.pop("hard_deny", None)
     hooks = s.setdefault("hooks", {})
     for event, name in (("PreToolUse", "pre"), ("PostToolUse", "post")):
         lst = [e for e in hooks.get(event, []) if not is_pact_hook(e)]
@@ -519,6 +541,9 @@ def doctor():
     print("  default mode: %s" % perms.get("defaultMode", "(not set)"))
     missing = [d for d in USER_DENY if d not in perms.get("deny", [])]
     print("  PACT deny rules: %s" % ("ok" if not missing else "missing " + ", ".join(missing)))
+    hard = (s.get("autoMode") or {}).get("hard_deny", [])
+    print("  PACT auto mode hard rules (push, merge): %s" % ("ok" if all(h in hard for h in HARD_DENY)
+                                                             else "missing (run: pact install --claude)"))
     hooks = s.get("hooks", {})
     ok = all(any(is_pact_hook(e) for e in hooks.get(ev, [])) for ev in ("PreToolUse", "PostToolUse"))
     print("  commit guard hooks: %s" % ("ok" if ok else "missing (run: pact install --claude)"))

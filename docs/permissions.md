@@ -23,7 +23,7 @@ PACT puts the protection where it holds instead:
 
 | Where | Command | Content |
 |---|---|---|
-| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push` and reading `*.jks`, `*.keystore`, `*.p12`; read access to `~/pact`; an auto-mode rule against any push; the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
+| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading `*.jks`, `*.keystore`, `*.p12`; read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
 | `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's *Secret files* |
 
 Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
@@ -80,7 +80,11 @@ or stops and asks; it never looks for another way around.
 | Everything else | Auto mode classifier | Most of the time: it misses about 17% of overeager actions (Anthropic's figure) |
 | Conventions and intent | CORE and CLAUDE.md (the classifier reads them too) | While the instruction is in context |
 
-The push has three layers: the deny rule, the auto-mode rule, and CORE in every session.
+The push has three layers: the deny rules, an auto-mode **hard** rule, and CORE in every session.
+The hard rule names the side doors (`git -C … push`, `gh api` writes, MCP tools, wrappers) and
+overrides the built-in *Git Push Destination* exception, which otherwise allows pushing to the
+session's repository. No user consent clears a hard rule: you push yourself. Merging works the same
+way.
 
 ## Trusted environment (per machine)
 
@@ -94,6 +98,19 @@ claude auto-mode config      # check the effective configuration
 
 PACT does not write these entries: they widen trust and depend on the machine. Keep `"$defaults"` in
 any list you edit, or you discard the built-in rules.
+
+Review the draft before accepting it, then run `claude auto-mode critique`. Common problems:
+- an entry that pins *Trusted repo* to one repository: it applies to every project, so other
+  repositories (including `~/pact`) stop being trusted; keep the default wording;
+- host names containing `prod` (e.g. an artifact repository) read as production targets: say they
+  are read-only artifact repositories;
+- an internal package registry makes public registries look like a bypass: say which public
+  registries the build already declares (e.g. Google Maven, Maven Central);
+- secret *names* (in CI files) listed as sensitive data: only the values are sensitive;
+- adding personal accounts or "all of github.com" to Source control: keep them out.
+
+An agent cannot fix these entries for you: the classifier blocks an agent that edits its own
+permission settings, even when you agreed in general terms. Apply corrections yourself.
 
 ## Orchestration tools
 

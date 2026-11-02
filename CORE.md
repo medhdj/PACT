@@ -39,7 +39,7 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
    accepts a degraded path, start your report with `DEGRADED:` and list what was skipped and why.
    A permission denial is such a step: never route around it with another command form, tool or
    credential.
-7. **Git safety.** Never push. Commit only with human approval, unless the PROFILE sets agent
+7. **Git safety.** Never push, never merge. Commit only with human approval, unless the PROFILE sets agent
    commits to `guarded`: then commit only what the commit guard accepts. Follow the PROFILE's git
    rules, including which files must never be committed (often `.pact/` and agent files in solo
    use). Where PACT installed them, the agent's permission settings enforce these rules.
