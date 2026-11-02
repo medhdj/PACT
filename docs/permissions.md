@@ -81,10 +81,16 @@ or stops and asks; it never looks for another way around.
 | Conventions and intent | CORE and CLAUDE.md (the classifier reads them too) | While the instruction is in context |
 
 The push has three layers: the deny rules, an auto-mode **hard** rule, and CORE in every session.
-The hard rule names the side doors (`git -C … push`, `gh api` writes, MCP tools, wrappers) and
+The hard rule covers anything that writes to a remote: creating, updating or deleting branches and
+tags, commits or file contents created through the API (`gh api`, GraphQL), releases, MCP tools,
+`gh pr create` when it would push the branch, wrappers and scripts, even with `--dry-run`. It
 overrides the built-in *Git Push Destination* exception, which otherwise allows pushing to the
-session's repository. No user consent clears a hard rule: you push yourself. Merging works the same
-way.
+session's repository. Local commits and merges stay allowed. No user consent clears a hard rule:
+you push yourself.
+
+Merging works the same way: the hard rule covers `gh pr merge` (including `--auto`), merge queues,
+the API and GraphQL mutations, MCP tools, ChatOps comments such as `/merge`, and `gh pr ready` on a
+pull request whose auto-merge is armed.
 
 ## Trusted environment (per machine)
 
@@ -107,7 +113,20 @@ Review the draft before accepting it, then run `claude auto-mode critique`. Comm
 - an internal package registry makes public registries look like a bypass: say which public
   registries the build already declares (e.g. Google Maven, Maven Central);
 - secret *names* (in CI files) listed as sensitive data: only the values are sensitive;
-- adding personal accounts or "all of github.com" to Source control: keep them out.
+- adding personal accounts or "all of github.com" to Source control: keep them out;
+- signing keys listed as files that must never be read: builds and signing tools (`./gradlew
+  assemble*`, `keytool -list`) read them legitimately; forbid direct dumps (printing, encoding,
+  copying the file or its passwords) instead;
+- a CI job that prints secrets: block running it **and** reading its logs, where the values appear;
+  a hard rule if only humans should run it;
+- a deploy rule that mentions the push that triggers it: it contradicts the push hard rule; say
+  pushes stay forbidden regardless;
+- a soft rule without a name or a **must name:** slot: the classifier improvises what consent clears
+  it; name the rule and say what the human must name (e.g. the workflow and the target track).
+
+The critique always finds another case: its job is to look for gaps. Fix what blocks normal work or
+leaves a real hole, then stop; adjust later from what is actually denied (`/permissions`, *Recently
+denied*).
 
 An agent cannot fix these entries for you: the classifier blocks an agent that edits its own
 permission settings, even when you agreed in general terms. Apply corrections yourself.
