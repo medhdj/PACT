@@ -12,7 +12,8 @@ you rebuild the view from files every time.
    removals of stale entries, merges of duplicates, and shortening of PROFILE. Apply only approved changes.
    Also list `.pact/reviews/*` and `.pact/tickets/*` whose PR or ticket is merged or closed: propose
    distilling any lasting lesson into `knowledge/`, then deleting the folder. Check for leftover
-   temporary worktrees and `pr-*` branches (`git worktree list`, `git branch --list 'pr-*'`).
+   temporary worktrees, `pr-*` branches and `origin/pr/*` refs (`git worktree list`,
+   `git branch --list 'pr-*'`, `git for-each-ref refs/remotes/origin/pr`).
 
 ## Don't
 - Don't dispatch work or edit code. Recommend; the human or an orchestrator acts.

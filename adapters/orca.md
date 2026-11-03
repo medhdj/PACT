@@ -32,6 +32,28 @@ orchestrator from Orca.
 | Cleanup | After an accepted result: reuse the worker, `worker-retain`, or `worker-release` (as the guide requires) |
 | Identity | Record the Run ID in `STATE.md` |
 
+## Worktrees
+
+Create every worktree with Orca, never with `git worktree add`: Orca only shows the worktrees it
+created (in `.orca/worktrees/`). Outside a Run (review of a pull request, fix on top of one):
+
+```bash
+git fetch origin +pull/<n>/head:refs/remotes/origin/pr/<n>
+orca worktree create --repo path:<main checkout> --name pr-<n> --base-branch origin/pr/<n> \
+  --branch pr-<n> --pr <n> --setup skip --no-parent --json
+```
+
+`--branch` avoids the user's branch prefix; `--pr` links the pull request in Orca; `--setup run`
+instead of `skip` if the repository's setup hook is needed. For a fix branch, use the fix branch
+name in `--branch` and `--name`.
+
+Cleanup: `orca worktree rm --worktree path:<worktree> --json`. Orca keeps a branch it cannot prove
+merged (`preservedBranch` in the result): then `git branch -D pr-<n>`, and
+`git update-ref -d refs/remotes/origin/pr/<n>`.
+
+Observed with Orca 1.4.245: the worktree starts at the pull request's head and is linked to it;
+removal works as above.
+
 ## Permissions
 
 Observed with Orca 1.4.245 and Claude Code 2.1.316: sessions opened as chats run through the Agent

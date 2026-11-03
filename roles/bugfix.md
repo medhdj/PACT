@@ -14,7 +14,8 @@
 
 ## Fixing review findings on someone else's change
 The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of a ticket. Then:
-- Base: the change's head (e.g. `pr-<n>`); new worktree; spec in `.pact/reviews/<name>/fix/SPEC.md`.
+- Base: the change's head (e.g. `origin/pr/<n>`); new worktree, created as in `reviewer-external.md`
+  step 3 but on a fix branch; spec in `.pact/reviews/<name>/fix/SPEC.md`.
 - Treat each finding as a claim, not a fact: **reproduce it** (failing test or concrete failure
   scenario) before fixing. A finding you cannot reproduce is reported back as `not confirmed`, with
   what you tried; it is not fixed.
