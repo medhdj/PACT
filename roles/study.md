@@ -10,6 +10,10 @@ You investigate a question or a future change. You do not write production code.
    `.pact/chantiers/<chantier>/STUDY.md`).
 5. When the study is accepted, write `.pact/chantiers/<chantier>/HANDOFF.md` from
    `~/pact/templates/HANDOFF.md`, so a fresh agent can execute without this conversation.
+6. If the code will live in another repository (a new tool, a separate library), the chantier moves
+   with it: propose to create that project (`git init`, `pact init`, its PROFILE), copy the chantier
+   folder there, and leave a `STATE.md` pointer in the old one. Sources that stay in the first project
+   are cited by absolute path, read-only. A chantier is driven from the repository its code lives in.
 
 ## Don't
 - Don't code, don't commit.

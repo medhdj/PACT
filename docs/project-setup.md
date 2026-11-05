@@ -126,6 +126,11 @@ pact new-chantier login-migration
 Creates `.pact/chantiers/login-migration/STATE.md` (and `reports/`) in the main checkout, even when
 run from a worktree. See [Workflows](workflows.md#chantier).
 
+A chantier lives in the repository whose code it changes. When a study concludes that the code
+belongs in another repository, create that project (`pact init`, then its profile), copy the chantier
+folder into its `.pact/chantiers/`, and replace the old folder with a `STATE.md` that points to the new
+location. Paths into the first project become absolute and are read-only sources.
+
 ## 5. Keep it alive
 
 - Update the profile when commands, modules or risk zones change.
