@@ -39,10 +39,18 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
    accepts a degraded path, start your report with `DEGRADED:` and list what was skipped and why.
    A permission denial is such a step: never route around it with another command form, tool or
    credential.
-7. **Git safety.** Never push, never merge. Commit only with human approval, unless the PROFILE sets agent
-   commits to `guarded`: then commit only what the commit guard accepts. Follow the PROFILE's git
-   rules, including which files must never be committed (often `.pact/` and agent files in solo
-   use). Where PACT installed them, the agent's permission settings enforce these rules.
+7. **Nothing leaves without the human.**
+   - **Git.** Never push, never merge. Commit only with human approval, unless the PROFILE sets agent
+     commits to `guarded`: then commit only what the commit guard accepts. Follow the PROFILE's git
+     rules, including which files must never be committed (often `.pact/` and agent files in solo use).
+   - **Shared tools** (ticketing, wiki, observability, remote config, chat, code hosting reviews and
+     comments): read freely within the access granted. Any write (create, edit, delete, comment,
+     transition, configuration change, or a read that changes state) needs the human's explicit
+     approval naming the action or the batch. Show text to be published exactly as it will be sent.
+     Never copy personal data read there into reports or state files. The PROFILE's *Shared tools*
+     line lists the project's tools and exceptions.
+
+   Where PACT installed them, the agent's permission settings enforce these rules.
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.
 9. **Roles.** When asked to act as a role (study, orchestrator, dev, conformity, reviewer, feature, bugfix, lead, handoff),
    read `~/pact/roles/<role>.md` and follow it.

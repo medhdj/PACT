@@ -1,6 +1,6 @@
 # Permissions and the commit guard
 
-PACT's git and secret rules (CORE rule 7) are text the agent should follow. This page covers how
+PACT's git, shared-tool and secret rules (CORE rule 7) are text the agent should follow. This page covers how
 `pact` makes Claude Code *enforce* them, so that agents and their sub-agents can work without a
 permission prompt at every step.
 
@@ -18,12 +18,13 @@ PACT puts the protection where it holds instead:
 - **Independent verification and the human gate** for the content of the change (MANIFEST,
   "Three levels of verification").
 - **The push** stays human: nothing leaves the machine without you.
+- **Writes to shared tools** (ticketing, wiki, chat, observability) ask you first.
 
 ## What PACT installs
 
 | Where | Command | Content |
 |---|---|---|
-| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading `*.jks`, `*.keystore`, `*.p12`; read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
+| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading `*.jks`, `*.keystore`, `*.p12`; ask before MCP tools that write (see *Shared tools*); read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle) and one soft rule (shared tool writes); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
 | `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's *Secret files* |
 
 Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
@@ -92,6 +93,23 @@ you push yourself.
 Merging works the same way: the hard rule covers `gh pr merge` (including `--auto`), merge queues,
 the API and GraphQL mutations, MCP tools, ChatOps comments such as `/merge`, and `gh pr ready` on a
 pull request whose auto-merge is armed.
+
+## Shared tools
+
+Ticketing, wiki, observability, remote config, chat and code hosting reviews are shared with other
+people: CORE rule 7 lets agents read them and makes every write wait for your approval of that
+action or batch ("apply Jira batch 2"). The PROFILE's *Shared tools* line lists the project's tools
+and exceptions (e.g. a dev remote config editable after approval, never prod).
+
+Enforcement, without naming any server (so it covers connectors added later):
+- **Ask rules** on MCP tool names containing a write verb: `mcp__*__*create*`, `*edit*`, `*update*`,
+  `*delete*`, `*add*`, `*send*`, `*comment*`, `*transition*`… They ask in every mode. A tool whose
+  name has no such verb, or a read tool whose name contains one, is missed or asked needlessly.
+- **A soft rule for the classifier** ("Shared Tool Write") for the rest: CLIs, API calls, scripts. It
+  needs you to name the tool and the action or batch; a general go-ahead does not clear it.
+
+When you grant an agent access to such a tool (OAuth connector, API token), choose the narrowest
+scope: read-only first, widened when a real write need appears.
 
 ## Trusted environment (per machine)
 
@@ -163,6 +181,8 @@ risk zones small.
 
 ## Limits
 
+- Shared tool writes rely on tool names and the classifier: a write tool with an unusual name, called
+  outside auto mode, is not caught. CORE rule 7 still applies as text.
 - The guard needs `python3`. It reads only simple commands, by design. It checks `git commit`
   only; other commands that create commits ask you, since it cannot check their content.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a

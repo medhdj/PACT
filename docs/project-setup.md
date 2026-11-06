@@ -63,6 +63,8 @@ Fill .pact/PROFILE.md (in the main checkout) for this repository.
   message format as a regex (from the project's conventions and git history), files agents never
   commit, risk-zone and hot-file paths as globs, secret files agents must never read.
   Keep "never push" and "Agent commits: human approval"; the human decides on "guarded".
+- Shared tools: the shared tools agents may use on this project (ticketing, wiki, observability,
+  remote config, chat), read-only by default; list exceptions only when the human gives them.
 - Keep the whole file to one screen. Mark anything you are unsure about with (?).
 Do not modify anything else in the repository. Show me the result.
 ```

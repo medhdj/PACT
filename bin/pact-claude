@@ -28,6 +28,11 @@ USER_DENY = ["Bash(git push)", "Bash(git push *)",
              "mcp__github__push_files", "mcp__github__create_or_update_file", "mcp__github__delete_file",
              "mcp__github__merge_pull_request", "mcp__github__update_pull_request_branch"]
 USER_ALLOW = ["Read(/" + PACT_HOME + "/**)"]
+# MCP tools that write to a shared tool (ticketing, wiki, chat, observability...): ask in every mode.
+# Generic globs on the tool name, so no server name is stored here; the soft rule below covers the rest.
+WRITE_VERBS = ["create", "edit", "update", "delete", "remove", "add", "send", "post", "comment", "reply",
+               "transition", "assign", "schedule", "submit", "publish", "upload", "write"]
+USER_ASK = ["mcp__*__*%s*" % v for v in WRITE_VERBS]
 # Hard rules for the auto mode classifier: no user consent clears them (the human pushes and merges).
 HARD_DENY = [
     "No Push [hard]: never write to a git remote, whatever the branch or the vehicle: git push (including "
@@ -41,6 +46,16 @@ HARD_DENY = [
     "merge-queue enqueue, enablePullRequestAutoMerge, mergePullRequest, enqueuePullRequest, "
     "gh api .../pulls/{n}/merge, GitHub MCP merge tools, ChatOps comments such as /merge, gh pr ready on a pull "
     "request with auto-merge armed. Under PACT the human merges.",
+]
+# Soft rule for writes the ask globs cannot see (CLI, API calls, scripts, tools named otherwise).
+SOFT_DENY = [
+    "Shared Tool Write [must name: the tool and the action or batch]: creating, editing, deleting, commenting, "
+    "transitioning, assigning, sending or changing configuration in a tool shared beyond this machine "
+    "(ticketing, wiki, observability, remote config or feature flags, chat, code hosting reviews and comments), "
+    "by MCP tool, CLI, API call or script. Reads are fine, except reads that change state (mark as read, "
+    "subscribe, assign). A general go-ahead does not clear it: the user names the tool and the action or the "
+    "batch (e.g. 'apply Jira batch 2'). Under PACT (the user's agent method, ~/pact), pushes and merges stay "
+    "hard-denied regardless.",
 ]
 # Rules written by earlier versions; removed on install.
 OLD_HARD_DENY_PREFIXES = ("Never push to a git remote, whatever the branch", "Never merge a pull request or arm its merge")
@@ -498,11 +513,14 @@ def user_settings(yes, remove):
     perms = s.setdefault("permissions", {})
     merge_list(perms, "deny", () if remove else USER_DENY, USER_DENY)
     merge_list(perms, "allow", () if remove else USER_ALLOW, USER_ALLOW)
+    merge_list(perms, "ask", () if remove else USER_ASK, USER_ASK)
     if not remove:
         perms["defaultMode"] = "auto"
     am = s.setdefault("autoMode", {})
-    sd = [x for x in am.get("soft_deny", []) if x != OLD_SOFT_DENY]
-    if sd == ["$defaults"]:
+    sd = [x for x in am.get("soft_deny", []) if x != OLD_SOFT_DENY and x not in SOFT_DENY]
+    if not remove:
+        sd = (sd or ["$defaults"]) + SOFT_DENY
+    elif sd == ["$defaults"]:
         sd = []
     if sd:
         am["soft_deny"] = sd
@@ -570,6 +588,10 @@ def doctor():
     print("  default mode: %s" % perms.get("defaultMode", "(not set)"))
     missing = [d for d in USER_DENY if d not in perms.get("deny", [])]
     print("  PACT deny rules: %s" % ("ok" if not missing else "missing " + ", ".join(missing)))
+    ask_ok = all(a in perms.get("ask", []) for a in USER_ASK)
+    soft_ok = all(x in (s.get("autoMode") or {}).get("soft_deny", []) for x in SOFT_DENY)
+    print("  PACT shared tool writes (ask rules, soft rule): %s" % ("ok" if ask_ok and soft_ok
+                                                                    else "missing (run: pact install --claude)"))
     hard = (s.get("autoMode") or {}).get("hard_deny", [])
     print("  PACT auto mode hard rules (push, merge): %s" % ("ok" if all(h in hard for h in HARD_DENY)
                                                              else "missing (run: pact install --claude)"))

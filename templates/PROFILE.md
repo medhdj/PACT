@@ -51,6 +51,8 @@ last-updated: <YYYY-MM-DD>
 ## Tooling
 - Orchestration: <none | tool with an adapter in ~/pact/adapters/, e.g. orca>
 - Ticketing: <Jira project key / URL>
+- Shared tools (read freely; every write needs human approval unless an exception is given):
+  <tool (exception), e.g. Jira, Confluence, Datadog, Remote config (dev config: edits after approval; prod: never)>
 - Review rules: <link to a REVIEW.md, or "see knowledge/review.md">
 
 ## Knowledge index

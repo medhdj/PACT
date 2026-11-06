@@ -117,6 +117,11 @@ An agent's approval never replaces a human's. The human who launched the work ow
 **Git.** Agents never push. Commits only with human approval, on the task branch. PACT/agent files
 are never committed unless the PROFILE says the project adopted them.
 
+**Shared tools.** Ticketing, wiki, observability, remote config, chat: agents read them; every write
+waits for the human's approval of that action or batch, and published text is shown before it is
+sent. The PROFILE lists each project's tools and exceptions. Grant agents the narrowest access
+(read-only first).
+
 ## 6. Knowledge lifecycle
 
 1. **Capture** during work: STATE.md (current truth), failures included.
