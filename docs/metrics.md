@@ -54,6 +54,8 @@ From weakest to strongest evidence:
   skills. For Claude Code, start the plain run with a separate config folder
   (`CLAUDE_CONFIG_DIR=~/.claude-plain claude`, one login the first time) and measure it with
   `pact metrics --logs ~/.claude-plain --worktree <dir>`.
+  Put the plain run's worktree outside the home folder: Claude Code also reads `CLAUDE.md` and
+  `.claude/` in parent folders, so under `~` it would load `~/.claude/CLAUDE.md` again.
 - **Alternate the order** (plain first, then PACT first) so that what the human learns in the first run
   does not always help the same side.
 - **Record** per run: cost, human messages, wall time, build/tests/lint, acceptance criteria met.
