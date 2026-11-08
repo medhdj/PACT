@@ -17,7 +17,8 @@ import subprocess
 import sys
 
 PRICES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "adapters", "claude-code-prices.json")
-CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
+# Claude Code keeps its logs under $CLAUDE_CONFIG_DIR (default ~/.claude); --logs replaces the list.
+CLAUDE_PROJECTS = [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")]
 # First match wins, so a role named in the session's opening prompt beats one cited later.
 ROLE_RE = re.compile(r"roles/([a-z][a-z-]*)\.md|<command-name>/pact-([a-z][a-z-]*)</command-name>|/pact-([a-z][a-z-]*)\b")
 # The chantier folder a session actually reads beats the name given to the orchestrator command.
@@ -91,7 +92,7 @@ def claude_sessions():
     """A resumed or forked session copies earlier responses into its own file: each response is
     counted once, in the oldest file that holds it."""
     files = []
-    for path in glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl")):
+    for path in [p for d in CLAUDE_PROJECTS for p in glob.glob(os.path.join(d, "*", "*.jsonl"))]:
         sid = os.path.basename(path)[:-len(".jsonl")]
         files.append((path, sid, None))
         for sub in glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")):
@@ -106,8 +107,8 @@ def claude_sessions():
 
 def current_claude_session():
     """The most recently written transcript of the current directory's Claude Code project."""
-    d = os.path.join(CLAUDE_PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
-    files = glob.glob(os.path.join(d, "*.jsonl"))
+    name = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
+    files = [f for d in CLAUDE_PROJECTS for f in glob.glob(os.path.join(d, name, "*.jsonl"))]
     if not files:
         die("no Claude Code session found for %s" % os.getcwd())
     return os.path.basename(max(files, key=os.path.getmtime))[:-len(".jsonl")]
@@ -189,8 +190,13 @@ def main():
     ap.add_argument("--by", default="worktree,role", help="grouping keys among worktree, branch, role, "
                     "chantier, model, day, session (default: worktree,role)")
     ap.add_argument("--json", action="store_true", help="one JSON object per group")
+    ap.add_argument("--logs", action="append", metavar="DIR",
+                    help="Claude Code config folder to read (repeatable; default $CLAUDE_CONFIG_DIR or ~/.claude)")
     ap.add_argument("--prices", default=PRICES, help="price table (default: adapters/claude-code-prices.json)")
     a = ap.parse_args()
+    if a.logs:
+        global CLAUDE_PROJECTS
+        CLAUDE_PROJECTS = [os.path.join(os.path.expanduser(d), "projects") for d in a.logs]
 
     keys = [k.strip() for k in a.by.split(",") if k.strip()]
     bad = [k for k in keys if k not in ("worktree", "branch", "role", "chantier", "model", "day", "session")]

@@ -42,6 +42,25 @@ From weakest to strongest evidence:
    once with a plain session and once with PACT; compare cost, then quality with a blind review.
    The only real A/B; it doubles the cost of those tickets.
 
+### Running a controlled comparison
+
+- **Pick tickets** with written acceptance criteria. A ticket already delivered by someone else is the
+  best case: start from its parent commit and use its diff as the reference.
+- **Write an answer sheet per ticket before starting**: every open question settled (expected
+  behaviour, ambiguities, base commit). Both runs get the ticket and the sheet; a question the sheet
+  covers gets the sheet's answer, word for word; a new question gets the same answer in both runs.
+- **Same conditions**: same base commit, model, effort and permission mode; one worktree per run.
+- **Isolate the plain run from PACT**: PACT is loaded by the agent's user-level instructions and
+  skills. For Claude Code, start the plain run with a separate config folder
+  (`CLAUDE_CONFIG_DIR=~/.claude-plain claude`, one login the first time) and measure it with
+  `pact metrics --logs ~/.claude-plain --worktree <dir>`.
+- **Alternate the order** (plain first, then PACT first) so that what the human learns in the first run
+  does not always help the same side.
+- **Record** per run: cost, human messages, wall time, build/tests/lint, acceptance criteria met.
+- **Judge quality blind**: a fresh session that does not use PACT's reviewer format gets both diffs,
+  labelled X and Y at random, with a fixed grid (criteria met, defects, tests, readability).
+- Three tickets show a direction, not a significant difference.
+
 ## `pact metrics`
 
 ```bash
@@ -61,6 +80,7 @@ pact metrics --project . --since 2026-11-01 --by day,role --json
 | `--since`, `--until` | Dates, inclusive |
 | `--by KEYS` | Grouping among `worktree`, `branch`, `role`, `chantier`, `model`, `day`, `session` (default `worktree,role`) |
 | `--json` | One JSON object per group |
+| `--logs DIR` | Claude Code config folder to read, repeatable (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
 | `--prices FILE` | Price table (default `adapters/claude-code-prices.json`) |
 
 Example (a real chantier, three tasks):
