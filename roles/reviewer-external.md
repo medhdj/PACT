@@ -49,7 +49,9 @@ Then write `.pact/reviews/<name>/SUMMARY.md`:
 - the conformity verdict and your findings, as written in their reports;
 - a **draft** of the comments to post: `file:line`, text, and blocking / suggestion. Written for a
   human colleague: factual, constructive, with the failure scenario and a suggested direction;
-- a recommendation: approve / comment / request changes.
+- a recommendation: approve / comment / request changes;
+- the cost: output of `~/pact/bin/pact metrics --session current --by role`, without comment (if the review
+  spanned several sessions: `~/pact/bin/pact metrics --worktree <review worktree> --by role`).
 
 ## 5. Human gate
 Stop and show the report. Post nothing. Only if the human explicitly asks: publish the approved

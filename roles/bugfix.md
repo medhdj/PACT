@@ -11,6 +11,8 @@
    fresh contexts, in parallel, paths only). Max 3 rounds on the merged list.
 6. Report: the verifiers' verdicts verbatim, then root cause, fix, evidence, risk level (PROFILE
    risk zones). Wait for the human gate.
+7. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
+   to the ticket folder's report (`~/pact/docs/metrics.md`).
 
 ## Fixing review findings on someone else's change
 The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of a ticket. Then:

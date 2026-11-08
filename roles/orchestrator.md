@@ -39,7 +39,9 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 6. Update STATE.md (done, evidence, decisions, failures) after every settled task.
 
 ## D. Close the chantier
-1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge.
+1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge. For the cost,
+   run `~/pact/bin/pact metrics --project . --chantier <chantier> --by worktree,role` and paste its output
+   without comment; map each worktree to its task (see `~/pact/docs/metrics.md`).
 2. Propose the knowledge entries; add to `.pact/knowledge/` only what the human approves.
 3. Final report, then this orchestrator is retired.
 

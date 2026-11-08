@@ -12,12 +12,13 @@
 │   ├── study.md  orchestrator.md  dev.md  conformity.md  reviewer.md  reviewer-external.md
 │   ├── verification.md         procedure: conformity ∥ reviewer when there is no orchestrator
 │   └── feature.md bugfix.md lead.md handoff.md
-├── adapters/                   orchestration tools: contract, orca.md, manual.md
+├── adapters/                   orchestration tools: contract, orca.md, manual.md; agent price tables
 ├── templates/                  copied by `pact init` and `pact new-chantier`
 │   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
 └── bin/pact                    helper CLI
     bin/pact-claude             Claude Code: commit guard hooks, permission settings, doctor checks
+    bin/pact-metrics            token use and cost, read from the agents' logs
 
 <project main checkout>/.pact/  project layer (committed or local: the project decides)
 ├── PROFILE.md
@@ -125,6 +126,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 | `pact link` | Write an `AGENTS.md` pointing to CORE in the current worktree (for other agents) |
 | `pact permissions [--yes]` | In a repository: Claude Code local settings of the main checkout (`.pact/` as a working directory, reads of the PROFILE's secret files denied) |
 | `pact doctor` | Show which agents are connected, the permission settings, and the current repository's PACT folder |
+| `pact metrics [options]` | Token use and cost of agent work, by worktree, role, chantier, model or day, read from the agents' logs ([metrics](metrics.md)) |
 
 Environment variable: `PACT_HOME` (default `~/pact`) changes where the CLI looks. Note that `CORE.md`
 and the roles reference `~/pact` directly, so keep PACT there for normal use.

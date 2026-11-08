@@ -136,7 +136,9 @@ If it cannot, fix the files, not the prompt.
 ## 7. Metrics (keep it light)
 
 Per chantier, in RETRO.md: tasks done, average review rounds, escalations, reverts/bugs found later,
-estimated human time. The goal: less human time per change without more reverts.
+estimated human time, and the token cost by task and role (`pact metrics`, read from the agents'
+logs, never estimated by an agent). The goal: less human time per change without more reverts, at a
+cost the verification earns. See `docs/metrics.md`.
 
 ## 8. Adoption path
 

@@ -24,6 +24,8 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
 7. Report: the verifiers' verdicts verbatim (`.pact/tickets/<ticket>/conformity.md`, `review.md`),
    then what changed, evidence, deviations, risk level (PROFILE risk zones), open points. Wait for
    the human gate.
+8. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
+   to `.pact/tickets/<ticket>/SPEC.md` (`~/pact/docs/metrics.md`).
 
 ## Don't
 - Don't grow the scope beyond the approved mini-spec; if it must grow, stop and re-approve.

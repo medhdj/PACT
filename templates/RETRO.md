@@ -8,6 +8,11 @@ Closed: <YYYY-MM-DD>
 - Escalations to the human: 
 - Bugs / reverts found afterwards: 
 - Estimated human time: 
+- Cost (`pact metrics --project . --chantier <chantier> --by worktree,role`, output pasted without comment;
+  map worktrees to tasks below it):
+
+```
+```
 
 ## What worked / what didn't
 -

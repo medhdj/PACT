@@ -19,6 +19,7 @@ that checks agent commits.
 | 4 | [Workflows](workflows.md) | Step-by-step: study, chantier, bug fix, review, lead, handoff |
 | 5 | [Multi-agent orchestration](orchestration.md) | Running workers in parallel, with Orca or by hand |
 |   | [Permissions and the commit guard](permissions.md) | Fewer prompts, hard limits on push and secrets, guarded agent commits |
+|   | [Measuring cost](metrics.md) | Token use and cost per task and role, and how to compare with and without PACT |
 | 6 | [Migration guide](migration.md) | Adopting PACT on existing projects, agent files and work in progress |
 |   | [Worked example: Android project](example-migration.md) | A real migration, anonymized: findings, surprises, lessons |
 | 7 | [Reference](reference.md) | Every file, template, role and CLI command |

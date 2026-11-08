@@ -61,7 +61,7 @@ The orchestrator then proceeds in stages, stopping at each gate:
 | **Plan** | Writes `TASKS.md`: each task with target, change, constraints, ownership, acceptance commands; dependencies; waves | Approve or amend the plan |
 | **Execute** (per task) | Launches a dev worker → launches a conformity verifier and a reviewer in parallel (fresh sessions) → merges their reports into one fix list for the dev → updates `STATE.md` | Answer escalated questions, including conformity ↔ reviewer conflicts |
 | **Gate** (per task) | Presents evidence and both verdicts, verbatim | Read according to risk; approve the commit |
-| **Close** | Writes `RETRO.md` with metrics and candidate knowledge | Approve which knowledge enters `knowledge/` |
+| **Close** | Writes `RETRO.md` with metrics (including `pact metrics` output) and candidate knowledge | Interpret the cost; approve which knowledge enters `knowledge/` |
 
 Rules the orchestrator follows:
 

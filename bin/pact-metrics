@@ -1,0 +1,277 @@
+#!/usr/bin/env -S python3 -I
+"""PACT metrics: token use and cost of agent work, read from the agents' own session logs.
+
+  pact metrics [--project DIR] [--chantier NAME] [--worktree DIR] [--session ID|current]
+               [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--by KEYS] [--json] [--prices FILE]
+
+Readers turn each agent's logs into one record per model call; everything after that is agent
+independent. Reader available: Claude Code (~/.claude/projects). See ~/pact/docs/metrics.md.
+"""
+import argparse
+import collections
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+PRICES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "adapters", "claude-code-prices.json")
+CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
+# First match wins, so a role named in the session's opening prompt beats one cited later.
+ROLE_RE = re.compile(r"roles/([a-z][a-z-]*)\.md|<command-name>/pact-([a-z][a-z-]*)</command-name>|/pact-([a-z][a-z-]*)\b")
+# The chantier folder a session actually reads beats the name given to the orchestrator command.
+CHANTIER_PATH_RE = re.compile(r"chantiers/([\w.-]+)/")
+CHANTIER_ARG_RE = re.compile(r"/pact-orchestrator(?:</command-name>\s*<command-args>|\s+)([\w.-]+)")
+OPENING_PROMPTS = 3
+OPENING_TOOL_CALLS = 20
+
+
+def die(msg):
+    print("pact metrics: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+# ---------------------------------------------------------------- reader: Claude Code
+
+def prompt_text(msg):
+    c = msg.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+    return ""
+
+
+def read_claude_transcript(path, session, parent=None):
+    """One session file -> (meta, calls). Streaming writes each response several times: keep one per id."""
+    meta = {"agent": "claude-code", "session": session, "parent": parent, "file": path,
+            "cwd": None, "branch": None, "prompts": [], "tool_inputs": []}
+    calls = collections.OrderedDict()
+    with open(path, errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            if t not in ("user", "assistant"):
+                continue
+            meta["cwd"] = meta["cwd"] or d.get("cwd")
+            meta["branch"] = meta["branch"] or d.get("gitBranch")
+            msg = d.get("message") or {}
+            if t == "user" and len(meta["prompts"]) < OPENING_PROMPTS:
+                text = prompt_text(msg)
+                if text.strip():
+                    meta["prompts"].append(text)
+            if t == "assistant" and len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
+                for block in msg.get("content") or []:
+                    if isinstance(block, dict) and block.get("type") == "tool_use":
+                        meta["tool_inputs"].append(json.dumps(block.get("input"), ensure_ascii=False))
+            if t == "assistant" and msg.get("usage") and msg.get("id"):
+                u = msg["usage"]
+                cc = u.get("cache_creation") or {}
+                write_1h = cc.get("ephemeral_1h_input_tokens", 0)
+                write_total = u.get("cache_creation_input_tokens", 0)
+                calls[msg["id"]] = {
+                    "ts": d.get("timestamp", ""), "model": msg.get("model", "?"),
+                    "input": u.get("input_tokens", 0), "cache_write_1h": write_1h,
+                    "cache_write_5m": max(write_total - write_1h, 0),
+                    "cache_read": u.get("cache_read_input_tokens", 0), "output": u.get("output_tokens", 0),
+                    "fast": u.get("speed") == "fast", "us_only": u.get("inference_geo") == "us"}
+    return meta, [c for c in calls.values() if c["model"] != "<synthetic>"]
+
+
+def claude_sessions():
+    for path in glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl")):
+        sid = os.path.basename(path)[:-len(".jsonl")]
+        yield read_claude_transcript(path, sid)
+        for sub in glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")):
+            yield read_claude_transcript(sub, sid + "/" + os.path.basename(sub)[:-len(".jsonl")], parent=sid)
+
+
+def current_claude_session():
+    """The most recently written transcript of the current directory's Claude Code project."""
+    d = os.path.join(CLAUDE_PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
+    files = glob.glob(os.path.join(d, "*.jsonl"))
+    if not files:
+        die("no Claude Code session found for %s" % os.getcwd())
+    return os.path.basename(max(files, key=os.path.getmtime))[:-len(".jsonl")]
+
+
+# ---------------------------------------------------------------- agent independent
+
+def classify(meta):
+    text = "\n".join(meta["prompts"])
+    m = ROLE_RE.search(text)
+    meta["role"] = next((g for g in m.groups() if g), "?") if m else "?"
+    m = CHANTIER_PATH_RE.search(text + "\n" + "\n".join(meta["tool_inputs"])) or CHANTIER_ARG_RE.search(text)
+    meta["chantier"] = m.group(1) if m else None
+    meta["worktree"] = os.path.basename(meta["cwd"]) if meta["cwd"] else "?"
+
+
+_main_cache = {}
+
+
+def main_checkout(path):
+    if path not in _main_cache:
+        main = None
+        if path and os.path.isdir(path):
+            try:
+                r = subprocess.run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                   capture_output=True, text=True, timeout=10)
+                if r.returncode == 0:
+                    main = os.path.dirname(r.stdout.strip().rstrip("/"))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        _main_cache[path] = main
+    return _main_cache[path]
+
+
+def project_paths(project):
+    main = main_checkout(os.path.abspath(project))
+    if not main:
+        die("not a git repository: %s" % project)
+    paths = [main]
+    r = subprocess.run(["git", "-C", main, "worktree", "list", "--porcelain"], capture_output=True, text=True)
+    paths += [l[len("worktree "):] for l in r.stdout.splitlines() if l.startswith("worktree ")]
+    return main, paths
+
+
+def under(path, root):
+    return bool(path) and (path == root or path.startswith(root.rstrip("/") + "/"))
+
+
+def price_call(c, prices):
+    model = re.sub(r"-\d{8}$", "", c["model"])  # dated ids, e.g. claude-haiku-4-5-20251001
+    p = prices.get(model)
+    if not p:
+        return None
+    prompt = c["input"] + c["cache_write_5m"] + c["cache_write_1h"] + c["cache_read"]
+    if "long" in p and prompt > p["long"]["over"]:
+        p = p["long"]
+    in_k = out_k = 1.0
+    if c["fast"] and "fast" in prices[model]:
+        fast = prices[model]["fast"]
+        in_k, out_k = fast["input"] / p["input"], fast["output"] / p["output"]
+    cost = (c["input"] * p["input"] * in_k + c["cache_write_5m"] * p["cache_write_5m"] * in_k
+            + c["cache_write_1h"] * p["cache_write_1h"] * in_k + c["cache_read"] * p["cache_read"] * in_k
+            + c["output"] * p["output"] * out_k) / 1e6
+    return cost * (1.1 if c["us_only"] else 1.0)
+
+
+def fmt_tokens(n):
+    return "%.1fM" % (n / 1e6) if n >= 1e6 else "%dk" % round(n / 1e3) if n >= 1e3 else str(n)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="pact metrics", description="Token use and cost of agent work.")
+    ap.add_argument("--project", help="repository (any worktree): its main checkout and worktrees")
+    ap.add_argument("--chantier", help="sessions whose opening prompts name this chantier")
+    ap.add_argument("--worktree", help="sessions run in this directory")
+    ap.add_argument("--session", help="session id, or 'current' (latest session of the current directory)")
+    ap.add_argument("--since", help="YYYY-MM-DD, inclusive")
+    ap.add_argument("--until", help="YYYY-MM-DD, inclusive")
+    ap.add_argument("--by", default="worktree,role", help="grouping keys among worktree, branch, role, "
+                    "chantier, model, day, session (default: worktree,role)")
+    ap.add_argument("--json", action="store_true", help="one JSON object per group")
+    ap.add_argument("--prices", default=PRICES, help="price table (default: adapters/claude-code-prices.json)")
+    a = ap.parse_args()
+
+    keys = [k.strip() for k in a.by.split(",") if k.strip()]
+    bad = [k for k in keys if k not in ("worktree", "branch", "role", "chantier", "model", "day", "session")]
+    if bad:
+        die("unknown --by key: %s" % ", ".join(bad))
+    with open(a.prices) as f:
+        price_doc = json.load(f)
+    prices = price_doc["models"]
+    session = current_claude_session() if a.session == "current" else a.session
+    proj = project_paths(a.project) if a.project else None
+    wt = os.path.realpath(a.worktree) if a.worktree else None
+
+    groups = collections.OrderedDict()
+    unpriced = collections.Counter()
+    sessions_seen = set()
+    for meta, calls in claude_sessions():
+        if session and meta["session"] != session and meta["parent"] != session:
+            continue
+        classify(meta)
+        if a.chantier and meta["chantier"] != a.chantier:
+            parent_ok = False
+            if meta["parent"]:
+                # A sub-agent belongs to its parent session's chantier.
+                pm, _ = read_claude_transcript(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(meta["file"]))),
+                                                            meta["parent"] + ".jsonl"), meta["parent"])
+                classify(pm)
+                parent_ok = pm["chantier"] == a.chantier
+            if not parent_ok:
+                continue
+        if proj:
+            m = main_checkout(meta["cwd"])
+            if m != proj[0] and not any(under(meta["cwd"], p) for p in proj[1]):
+                continue
+        if wt and not under(meta["cwd"], wt):
+            continue
+        for c in calls:
+            day = c["ts"][:10]
+            if (a.since and day < a.since) or (a.until and day > a.until):
+                continue
+            row = {"worktree": meta["worktree"], "branch": meta["branch"] or "?", "role": meta["role"],
+                   "chantier": meta["chantier"] or "?", "model": c["model"], "day": day,
+                   "session": meta["parent"] or meta["session"]}
+            key = tuple(row[k] for k in keys)
+            g = groups.setdefault(key, {"sessions": set(), "calls": 0, "output": 0, "new_input": 0,
+                                        "cache_read": 0, "cost": 0.0, "first": day, "last": day})
+            g["sessions"].add(meta["session"])
+            sessions_seen.add(meta["session"])
+            g["calls"] += 1
+            g["output"] += c["output"]
+            g["new_input"] += c["input"] + c["cache_write_5m"] + c["cache_write_1h"]
+            g["cache_read"] += c["cache_read"]
+            g["first"], g["last"] = min(g["first"], day), max(g["last"], day)
+            cost = price_call(c, prices)
+            if cost is None:
+                unpriced[c["model"]] += 1
+            else:
+                g["cost"] += cost
+
+    if not groups:
+        die("no matching agent activity")
+    if a.json:
+        for key, g in groups.items():
+            out = dict(zip(keys, key))
+            out.update({k: (len(v) if k == "sessions" else round(v, 4) if k == "cost" else v) for k, v in g.items()})
+            print(json.dumps(out, ensure_ascii=False))
+        return
+
+    total = {k: sum(g[k] for g in groups.values()) for k in ("calls", "output", "new_input", "cache_read", "cost")}
+    first = min(g["first"] for g in groups.values())
+    last = max(g["last"] for g in groups.values())
+    print("Agent activity %s → %s: %d sessions (sub-agents counted separately), %d model calls"
+          % (first, last, len(sessions_seen), total["calls"]))
+    print("Prices: %s, read on %s" % (price_doc.get("source", "?"), price_doc.get("read_on", "?")))
+    print()
+    head = [k.capitalize() for k in keys] + ["Sessions", "Output", "New input", "Cache read", "Cost (USD)", "Cost %"]
+    print("| " + " | ".join(head) + " |")
+    print("|" + "---|" * len(head))
+    for key, g in sorted(groups.items(), key=lambda kv: kv[0]):
+        share = 100 * g["cost"] / total["cost"] if total["cost"] else 0
+        print("| " + " | ".join(list(key) + [str(len(g["sessions"])), fmt_tokens(g["output"]), fmt_tokens(g["new_input"]),
+                                             fmt_tokens(g["cache_read"]), "%.2f" % g["cost"], "%.0f%%" % share]) + " |")
+    print("| **Total** |" + " |" * (len(keys) - 1) + " %d | %s | %s | %s | %.2f | 100%% |"
+          % (len(sessions_seen), fmt_tokens(total["output"]), fmt_tokens(total["new_input"]),
+             fmt_tokens(total["cache_read"]), total["cost"]))
+    if "role" in keys and len(keys) > 1:
+        by_role = collections.Counter()
+        for key, g in groups.items():
+            by_role[key[keys.index("role")]] += g["cost"]
+        print()
+        print("Cost by role: " + " · ".join("%s %.0f%%" % (r, 100 * c / total["cost"])
+                                            for r, c in by_role.most_common() if total["cost"]))
+    if unpriced:
+        print()
+        print("Not priced (unknown model, cost counted as 0): " + ", ".join("%s (%d calls)" % kv for kv in unpriced.items()))
+
+
+if __name__ == "__main__":
+    main()

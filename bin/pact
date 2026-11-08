@@ -184,6 +184,7 @@ case "${1:-}" in
   link)         cmd_link ;;
   permissions)  shift; cmd_permissions "$@" ;;
   doctor)       cmd_doctor ;;
+  metrics)      shift; command -v python3 >/dev/null 2>&1 || die "python3 is required"; exec "$PACT_HOME/bin/pact-metrics" "$@" ;;
   *) cat <<EOF
 usage: pact <command>
   install [--claude] [--codex] [--yes]
@@ -196,6 +197,7 @@ usage: pact <command>
   permissions [--yes]            Claude Code project settings: .pact/ writable without prompts,
                                  reads of the PROFILE's secret files denied
   doctor                         show install status and the project's PACT folder
+  metrics [options]              token use and cost of agent work (see ~/pact/docs/metrics.md)
 EOF
   ;;
 esac
