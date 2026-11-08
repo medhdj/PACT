@@ -74,7 +74,7 @@ def read_claude_transcript(path, session, parent=None):
                 write_1h = cc.get("ephemeral_1h_input_tokens", 0)
                 write_total = u.get("cache_creation_input_tokens", 0)
                 calls[msg["id"]] = {
-                    "ts": d.get("timestamp", ""), "model": msg.get("model", "?"),
+                    "id": msg["id"], "ts": d.get("timestamp", ""), "model": msg.get("model", "?"),
                     "input": u.get("input_tokens", 0), "cache_write_1h": write_1h,
                     "cache_write_5m": max(write_total - write_1h, 0),
                     "cache_read": u.get("cache_read_input_tokens", 0), "output": u.get("output_tokens", 0),
@@ -82,12 +82,26 @@ def read_claude_transcript(path, session, parent=None):
     return meta, [c for c in calls.values() if c["model"] != "<synthetic>"]
 
 
+def created(path):
+    st = os.stat(path)
+    return getattr(st, "st_birthtime", st.st_mtime)
+
+
 def claude_sessions():
+    """A resumed or forked session copies earlier responses into its own file: each response is
+    counted once, in the oldest file that holds it."""
+    files = []
     for path in glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl")):
         sid = os.path.basename(path)[:-len(".jsonl")]
-        yield read_claude_transcript(path, sid)
+        files.append((path, sid, None))
         for sub in glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")):
-            yield read_claude_transcript(sub, sid + "/" + os.path.basename(sub)[:-len(".jsonl")], parent=sid)
+            files.append((sub, sid + "/" + os.path.basename(sub)[:-len(".jsonl")], sid))
+    seen = set()
+    for path, sid, parent in sorted(files, key=lambda f: (created(f[0]), f[0])):
+        meta, calls = read_claude_transcript(path, sid, parent)
+        calls = [c for c in calls if c["id"] not in seen]
+        seen.update(c["id"] for c in calls)
+        yield meta, calls
 
 
 def current_claude_session():

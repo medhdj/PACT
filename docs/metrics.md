@@ -84,7 +84,8 @@ Example (a real chantier, three tasks):
 3. **Sum and price** with the price table.
 
 Readers: **Claude Code** (`~/.claude/projects/*/*.jsonl`, sub-agents in `<session>/subagents/`).
-Responses are written several times while streaming; each is counted once. Other agents (Codex,
+Responses are written several times while streaming, and a resumed or forked session copies earlier
+responses into its own file; each response is counted once, in the oldest file that holds it. Other agents (Codex,
 OpenTelemetry exports) need their own reader; nothing else changes.
 
 ### Prices
