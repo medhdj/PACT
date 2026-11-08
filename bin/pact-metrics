@@ -63,7 +63,9 @@ def read_claude_transcript(path, session, parent=None):
             msg = d.get("message") or {}
             if t == "user" and len(meta["prompts"]) < OPENING_PROMPTS:
                 text = prompt_text(msg)
-                if text.strip():
+                # Local commands typed first (/model, /clear…) are not the opening prompt.
+                local = text.lstrip().startswith(("<local-command-", "<command-name>/")) and "/pact-" not in text
+                if text.strip() and not local:
                     meta["prompts"].append(text)
             if t == "assistant" and len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
                 for block in msg.get("content") or []:
