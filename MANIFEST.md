@@ -104,6 +104,11 @@ re-review only the new diff. Fix the *class* of a problem, not one instance. Nev
 **Review signal.** Findings need file:line evidence and a concrete failure scenario. No style nits
 (linters do that). Tags: Important / Nit / Pre-existing. Every finding is fixed or answered with a reason.
 
+**Lean contexts.** Every agent pays for its context on every call. Workers and verifiers get only
+the tools their role needs; a check that follows a checklist (conformity) may run on a lighter model.
+Agents pass paths, never summaries, and keep command output to what proves something. An
+orchestrator hands off to a fresh session after a day.
+
 **Human gates by risk** (the PROFILE lists risk zones):
 
 | Risk | Examples | Human |

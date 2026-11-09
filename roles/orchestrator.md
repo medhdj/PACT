@@ -29,7 +29,8 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the task in
    TASKS.md, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
    proofs; the only one that builds) and a **reviewer** worker (read-only, runs nothing). Both count
-   toward the PROFILE's max parallel workers.
+   toward the PROFILE's max parallel workers. Give them only the tools their role needs; conformity
+   may run on a lighter model (the adapter's model option).
 3. **Read**, yourself: `git diff --stat`, both reports, and the full diff when the task touches a
    risk zone or a hot file, or when conformity is not `conform`.
 4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). A
@@ -54,5 +55,8 @@ rules, STATE.md). A review with findings is a successful review. Never relaunch 
 state is uncertain.
 
 ## Rules
+One session lasts at most a day: past that, or after a compaction, run the handoff role
+(`/pact-handoff`), then boot a fresh orchestrator from STATE.md. A long session pays for its whole
+history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
 After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers.

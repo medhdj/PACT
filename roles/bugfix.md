@@ -5,8 +5,11 @@
 2. Understand the bug (ticket, logs, steps). Find the root cause, not just the symptom.
 3. **Reproduce first:** write a test that fails because of the bug; show it failing. Write
    `.pact/tickets/<ticket>/SPEC.md`: the bug, root cause, reproduction test, acceptance (the test
-   passes, the relevant suite is green), base branch and worktree path.
+   passes, the relevant suite is green), base branch and worktree path, and the sources you read
+   (files, branches, commits, without conclusions) so the verifiers do not search for them again.
 4. Fix with the smallest diff; show the test passing and the PROFILE's relevant suite green.
+   Keep command output short: once you know where to look, read the lines you need rather than
+   whole files; keep build and test output to the result line and the failures.
 5. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
    fresh contexts, in parallel, paths only). Max 3 rounds on the merged list.
 6. Report: the verifiers' verdicts verbatim, then root cause, fix, evidence, risk level (PROFILE

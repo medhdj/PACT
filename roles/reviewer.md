@@ -15,7 +15,8 @@ You review a diff you did not write. You never edit files.
        `.pact/reviews/<branch-or-name>/INTENT.md` (with base and worktree) and follow
        `~/pact/roles/verification.md`: you write `review.md`, a fresh conformity verifier runs
        the proofs.
-   Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what you were given).
+   Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what you were given). Start
+   from the diff and the sources the spec lists; read the surrounding code where a finding needs it.
 3. Hunt for: bugs, regressions, behavior changes vs. the intent, security issues, missing tests for
    the changed behavior, problems in risk zones.
 4. Verify each candidate finding before reporting it: read the surrounding code, try to disprove it.
