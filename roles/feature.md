@@ -14,11 +14,15 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
    - Change: files/components to add or modify, approach in 2–5 lines;
    - Constraints: invariants, do-not-touch boundaries, PROFILE conventions;
    - Ownership: what you may edit;
-   - Acceptance: exact commands or observable evidence (tests to add, proof commands, manual check).
+   - Acceptance: exact commands or observable evidence (tests to add, proof commands, manual check);
+   - Sources: the files, branches and commits you read to write it, without conclusions, so the
+     verifiers do not search for them again.
    List open questions; ask, don't guess.
 4. Implement with the smallest diff that meets the acceptance criteria. Stay inside Ownership. Add
    tests for the new behavior (write them first when practical).
 5. Prove it: run the acceptance commands and the relevant PROFILE proof commands; keep the output.
+   Keep command output short: once you know where to look, read the lines you need rather than
+   whole files; keep build and test output to the result line and the failures.
 6. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
    fresh contexts, in parallel, paths only). Fix or answer every item of the merged list.
 7. Report: the verifiers' verdicts verbatim (`.pact/tickets/<ticket>/conformity.md`, `review.md`),

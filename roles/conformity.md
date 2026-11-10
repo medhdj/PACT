@@ -19,6 +19,16 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
    creep); anything asked for and missing.
 5. **Evidence.** Re-run the acceptance commands and the relevant PROFILE proof commands yourself; do
    not trust the author's output. You are the only verifier that runs commands on this change.
+   - **Every proof, every time.** Run each acceptance command and each PROFILE proof command that
+     applies to the change (build or compile, the full unit test suite, lint, and any other the
+     PROFILE lists), in this worktree. A targeted test run does not replace the full suite. The
+     build tool's own up-to-date checks are fine; the author's output or an earlier run is not.
+   - **A reproduction test must fail without the fix.** When the spec names one (bugfix), show it
+     failing on the base, e.g. in a temporary copy of the base with only the test applied.
+   - A proof you did not run is missing evidence: the verdict is `cannot tell`, unless the human
+     waived that proof.
+   - Keep command output short: once you know where to look, read the lines you need rather than
+     whole files; keep build and test output to the result line and the failures.
    - A proof cannot run for environment reasons: verdict `cannot tell`, say exactly what is
      missing, and stop; never substitute another proof silently.
    - Untrusted source (fork, unknown contributor, patch of unknown origin): do **not** build or run
@@ -26,7 +36,8 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
      local execution.
 6. **Report** to the report file named by whoever launched you, verbatim-ready for the human:
    verdict first (`conform` / `not conform` / `cannot tell`), then criteria table, scope, evidence
-   (command + result), and risk level (PROFILE risk zones touched: yes/no, which).
+   (one line per proof command: the command, its exit status, its result line), and risk level
+   (PROFILE risk zones touched: yes/no, which).
    If dispatched by an orchestration tool, report completion as its injected instructions say.
    A `not conform` verdict is a successful check: report failure only if you could not check.
 

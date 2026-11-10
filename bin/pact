@@ -7,6 +7,9 @@ ROLES="study orchestrator dev conformity reviewer feature bugfix lead handoff"
 # Roles a human starts. dev and conformity are internal: other roles launch them from their spec.
 ENTRY_ROLES="study orchestrator feature bugfix reviewer lead handoff"
 IMPORT_LINE="@~/pact/CORE.md"
+# Verifiers launched as sub-agents (roles/verification.md): only the tools their role needs, so they
+# start with a small context; conformity runs on a lighter model (docs/metrics.md, cost levers).
+VERIFIER_ROLES="conformity reviewer"
 MARK_BEGIN="<!-- PACT:BEGIN -->"
 MARK_END="<!-- PACT:END -->"
 
@@ -88,12 +91,40 @@ Read \`~/pact/CORE.md\` (including §0, the project PROFILE), then \`~/pact/role
 Context from the human: \$ARGUMENTS
 EOF
   done
+  install_claude_agents
   add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
-  echo "Claude Code: skills pact-{${ENTRY_ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
+  echo "Claude Code: skills pact-{${ENTRY_ROLES// /,}}, agents pact-{${VERIFIER_ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
   # Permissions: auto mode, deny push and keystore reads, commit guard hooks (docs/permissions.md).
   command -v python3 >/dev/null 2>&1 || { echo "Claude Code permissions: skipped (python3 not found)"; return 0; }
   "$PACT_HOME/bin/pact-claude" user-settings $YES \
     || echo "Claude Code permissions: not applied (re-run: pact install --claude)"
+}
+
+verifier_model() {
+  case "$1" in
+    conformity) echo "sonnet" ;;
+    *)          echo "inherit" ;;
+  esac
+}
+
+install_claude_agents() {
+  local agents="$HOME/.claude/agents"
+  mkdir -p "$agents"
+  for role in $VERIFIER_ROLES; do
+    cat > "$agents/pact-$role.md" <<EOF
+---
+name: pact-$role
+description: $(role_description "$role") Started by the PACT verification procedure, with paths only.
+tools: Read, Grep, Glob, Bash, Write
+model: $(verifier_model "$role")
+---
+
+You are a PACT $role verifier in a fresh context. Read \`~/pact/CORE.md\` (including §0, the
+project PROFILE), then \`~/pact/roles/$role.md\`, and follow them. Your prompt gives the paths: the
+spec, the worktree, the base and the report file. Write the full report to that file; your final
+message is its verdict line and the file path.
+EOF
+  done
 }
 
 install_codex() {
@@ -103,6 +134,7 @@ install_codex() {
 
 cmd_uninstall() {
   for role in $ROLES; do rm -rf "$HOME/.claude/skills/pact-$role"; done
+  for role in $VERIFIER_ROLES; do rm -f "$HOME/.claude/agents/pact-$role.md"; done
   if command -v python3 >/dev/null 2>&1; then
     "$PACT_HOME/bin/pact-claude" user-settings --remove \
       || echo "Claude Code permissions: left in place"
@@ -165,6 +197,10 @@ cmd_doctor() {
   echo "PACT_HOME: $PACT_HOME"
   [ -f "$HOME/.claude/CLAUDE.md" ] && grep -qF "$IMPORT_LINE" "$HOME/.claude/CLAUDE.md" \
     && echo "Claude Code: CORE imported" || echo "Claude Code: not installed (run: pact install)"
+  local missing="" role
+  for role in $VERIFIER_ROLES; do [ -f "$HOME/.claude/agents/pact-$role.md" ] || missing="$missing pact-$role"; done
+  [ -z "$missing" ] && echo "Claude Code: verifier agents installed" \
+    || echo "Claude Code: verifier agents missing:$missing (run: pact install --claude)"
   [ -f "$HOME/.codex/AGENTS.md" ] && grep -qF "~/pact/CORE.md" "$HOME/.codex/AGENTS.md" \
     && echo "Codex: CORE pointer present" || echo "Codex: not installed"
   if git rev-parse --git-dir >/dev/null 2>&1; then
