@@ -83,6 +83,17 @@ OTHER_COMMIT_RE = re.compile(
     r"(?:^|[\s;&|(])git((?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*)"
     r"\s+(am|cherry-pick|rebase|merge|revert|pull|commit-tree)(?=\s|$)(?!\s+--(?:abort|quit)\b)")
 HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
+# Writes to a git remote or a merge, by any form the agent may use. Checked on the whole command line
+# (chains included), after removing commit messages and heredoc bodies, which may mention them.
+REMOTE_WRITE_RE = re.compile(
+    r"(?:^|[\s;&|(`'\"])(?:git(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
+    r"\s+(?:subtree\s+)?push\b|gh\s+pr\s+merge\b|gh\s+repo\s+sync\b|gh\s+release\s+(?:create|upload|edit|delete)\b)")
+MESSAGE_ARG_RE = re.compile(r"""(?:\s-m|\s--message)(?:=|\s+)(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S+)""")
+HEREDOC_BODY_RE = re.compile(r"<<-?\s*'?(\w+)'?\n.*?\n[ \t]*\1[ \t]*(?:\n|$)", re.S)
+SECRET_EXTENSIONS = (".jks", ".keystore", ".p12")
+# The agent running the hook. Codex hooks cannot ask the human: "ask" becomes a deny that sends the
+# agent back to the human (bin/pact-codex sets it).
+AGENT = "claude"
 
 
 def die(msg):
@@ -322,6 +333,10 @@ def read_hook_input():
 
 
 def decide(decision, reason):
+    if AGENT == "codex" and decision == "ask":
+        decision = "deny"
+        reason += (" This agent's hooks cannot ask you directly: stop, show the human the command and why, "
+                   "and let them approve it or run it themselves.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                              "permissionDecision": decision,
                                              "permissionDecisionReason": reason}}))
@@ -375,8 +390,37 @@ def other_commit(inp):
     return m.group(2)
 
 
+def remote_write(cmd):
+    """The push or merge command found in a shell command line, or None."""
+    text = MESSAGE_ARG_RE.sub(" ", HEREDOC_BODY_RE.sub(" ", " " + cmd))
+    m = REMOTE_WRITE_RE.search(text)
+    return m.group(0).strip(" \t\n;&|(`'\"") if m else None
+
+
+def secret_path(cmd, prof):
+    """A secret file named literally in a shell command (keystores, the PROFILE's secret files), or None.
+    Globs are skipped: listing files by pattern reveals no secret."""
+    for tok in re.split(r"[\s'\"=;&|()<>,]+", cmd):
+        if not tok or "*" in tok or "?" in tok:
+            continue
+        if tok.lower().endswith(SECRET_EXTENSIONS):
+            return tok
+        if prof and any(matches(tok.lstrip("./"), p) or matches(os.path.basename(tok), p) for p in prof.secrets):
+            return tok
+    return None
+
+
 def guard_pre():
     inp = read_hook_input()
+    cmd = (inp.get("tool_input") or {}).get("command") or ""
+    hit = remote_write(cmd)
+    if hit:
+        return decide("deny", "PACT: agents never push or merge (`%s`); the human does. Stop and tell the "
+                              "human what is ready to push." % hit)
+    secret = secret_path(cmd, load_profile(inp.get("cwd") or os.getcwd()))
+    if secret:
+        return decide("deny", "PACT: secret files are never read or copied by agents (%s). If a step needs "
+                              "it, stop and ask the human." % secret)
     sub = other_commit(inp)
     if sub:
         return decide("ask", "PACT commit guard: `git %s` creates commits the guard cannot check; "

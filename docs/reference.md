@@ -18,6 +18,7 @@
 │   └── knowledge/ decisions.md pitfalls.md review.md
 └── bin/pact                    helper CLI
     bin/pact-claude             Claude Code: commit guard hooks, permission settings, doctor checks
+    bin/pact-codex              Codex: the same guard (shared code), exec rules, permission profile, doctor checks
     bin/pact-metrics            token use and cost, read from the agents' logs
 
 <project main checkout>/.pact/  project layer (committed or local: the project decides)
@@ -119,7 +120,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 
 | Command | Description |
 |---|---|
-| `pact install [--claude] [--codex] [--yes]` | Connect PACT to every detected agent, or only to the ones given. For Claude Code, also shows and applies the permission settings (`--yes`: without asking) |
+| `pact install [--claude] [--codex] [--yes]` | Connect PACT to every detected agent, or only to the ones given. For Claude Code and Codex, also shows and applies the permission settings and the commit guard (`--yes`: without asking) |
 | `pact uninstall` | Remove the agent connections (keeps `~/pact`) |
 | `pact init` | In a repository: create `.pact/` in its main checkout from the templates (no git changes) |
 | `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md` and `reports/` |

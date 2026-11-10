@@ -1,0 +1,41 @@
+# What PACT promises, whatever the agent
+
+PACT makes the same promises with every supported agent. Each agent keeps them with its own
+mechanisms; this page says which one, and where a promise is weaker. `pact doctor` checks what is
+installed on the machine.
+
+An agent PACT does not configure (Cursor, Copilot, …) still gets the method if it reads
+`~/pact/CORE.md`, but none of the promises marked *enforced* below: they are then instructions only.
+
+## The promises
+
+| # | Promise | Claude Code | Codex |
+|---|---|---|---|
+| 1 | The core rules are in every session | `~/.claude/CLAUDE.md` imports `CORE.md` | `~/.codex/AGENTS.md` holds a copy of `CORE.md` (Codex has no import); `pact doctor` says when the copy is outdated |
+| 2 | Every role is one command away | Skills `/pact-<role>` | Skills `$pact-<role>` (in `~/.agents/skills/`) |
+| 3 | Agents never push or merge, whatever the form (*enforced*) | Deny rules on `git push`, the commit guard hook (any form: `git -C dir push`, chains, `gh pr merge`, `gh release …`), auto mode hard rules | Exec rules (`~/.codex/rules/pact.rules`, refused in every mode) and the same guard hook |
+| 4 | Agent commits follow the PROFILE: forbidden files, secrets, message (*enforced*) | Commit guard hooks; doubtful cases ask you | Same guard; Codex hooks cannot ask, so doubtful cases are refused and the agent hands the command to you |
+| 5 | Secret files are never read (*enforced*) | Deny rules on reading keystores and the PROFILE's secret files; the guard refuses shell commands that name one | Default permission profile `pact` (sandbox denies reading keystores); the same guard for shell commands |
+| 6 | Every write to a shared tool waits for your approval (*enforced*) | `ask` on MCP tools whose name says they write; an auto mode soft rule for CLI and API writes | Each MCP server set to ask for its write tools (`default_tools_approval_mode = "writes"`); CLI and API writes: the sandbox and CORE rule 7 |
+| 7 | Verification runs in fresh, lean contexts | Agents `pact-conformity` (lighter model) and `pact-reviewer`, limited tools | Agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.codex/agents/`, unneeded features off |
+| 8 | Few permission prompts, limits kept | Auto mode; `.pact/` as a working directory (`pact permissions`) | Workspace sandbox (no prompt inside the worktree) |
+| 9 | Cost is measurable per task | `pact metrics` reads the logs | Not yet: `pact metrics` reads Claude Code logs only |
+
+## Where a promise is weaker, and why
+
+| Agent | Gap | Effect | What covers it |
+|---|---|---|---|
+| Codex | Hooks run only once trusted (`/hooks` in Codex, once per change of the hook) | Until then, 3 relies on the exec rules alone and 4 is not checked | `pact doctor` reports untrusted hooks |
+| Codex | A hook cannot ask, only allow or refuse | A commit the guard cannot check is refused instead of asked | The agent stops and shows you the command; you approve it by running it |
+| Codex | The permission profile holds in the default sandbox only | Launched with `--dangerously-bypass-approvals-and-sandbox` or a sandbox flag, keystore reads rely on the guard | Don't launch PACT work with those flags |
+| Codex | MCP servers added after `pact install --codex` | Their write tools follow Codex's default | Re-run `pact install --codex`; `pact doctor` lists servers without the setting |
+| Codex | No equivalent of Claude Code's auto mode classifier (soft rules in plain language) | CLI or API writes to a shared tool are not judged by a second model | Workspace sandbox and approvals; CORE rule 7 |
+| Codex | Cost | 9 is not kept yet | Planned: a Codex reader in `pact metrics` |
+| Both | Hooks see shell commands, not what a script does inside | A push hidden in a script or an alias is not seen | Deny and exec rules, the classifier (Claude Code), your review before pushing |
+
+## Keeping the promises when PACT changes
+
+- A new promise, or a change to one, is written here first, with its mechanism for each agent.
+- An agent's mechanism lives in its adapter: `bin/pact-claude` and `bin/pact-codex` (they share the
+  guard logic), and the agent part of `pact install`.
+- A promise an agent cannot keep is listed in the table above, never left implicit.
