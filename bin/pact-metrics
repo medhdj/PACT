@@ -102,6 +102,11 @@ def claude_sessions():
     seen = set()
     for path, sid, parent in sorted(files, key=lambda f: (created(f[0]), f[0])):
         meta, calls = read_claude_transcript(path, sid, parent)
+        try:
+            with open(path[:-len(".jsonl")] + ".meta.json", encoding="utf-8") as f:
+                meta["agent_type"] = json.load(f).get("agentType")
+        except (OSError, ValueError):
+            pass
         calls = [c for c in calls if c["id"] not in seen]
         seen.update(c["id"] for c in calls)
         yield meta, calls
@@ -122,6 +127,9 @@ def classify(meta):
     text = "\n".join(meta["prompts"])
     m = ROLE_RE.search(text)
     meta["role"] = next((g for g in m.groups() if g), "?") if m else "?"
+    agent = meta.get("agent_type") or ""
+    if agent.startswith("pact-"):  # a sub-agent started as one of PACT's agents (pact install --claude)
+        meta["role"] = agent[len("pact-"):]
     m = CHANTIER_PATH_RE.search(text + "\n" + "\n".join(meta["tool_inputs"])) or CHANTIER_ARG_RE.search(text)
     meta["chantier"] = m.group(1) if m else None
     meta["worktree"] = os.path.basename(meta["cwd"]) if meta["cwd"] else "?"
