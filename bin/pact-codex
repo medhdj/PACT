@@ -50,8 +50,12 @@ TABLES_BEGIN, TABLES_END = "# PACT:BEGIN (tables)", "# PACT:END (tables)"
 MCP_MARK = "# PACT: MCP tools that write ask the human"
 ROOT_TEXT = 'default_permissions = "pact"'
 TABLES_TEXT = """[permissions.pact]
-description = "PACT: workspace access; keystores never read"
+description = "PACT: workspace access, network as with Claude Code; keystores never read"
 extends = ":workspace"
+
+[permissions.pact.network]
+enabled = true
+allow_local_binding = true
 
 [permissions.pact.filesystem.":project_roots"]
 "**/*.jks" = "deny"

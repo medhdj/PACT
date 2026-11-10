@@ -191,8 +191,8 @@ risk zones small.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
   `grep -r` over a folder.
 - Codex: `pact install --codex` installs the same guard (hooks), exec rules against push and merge,
-  a permission profile that denies reading keystores, and approval for MCP write tools. Mechanisms
-  and gaps: [What PACT promises](promises.md).
+  a permission profile (workspace sandbox with network on, as with Claude Code; keystores never
+  read), and approval for MCP write tools. Mechanisms and gaps: [What PACT promises](promises.md).
 
 References: [Configure permissions](https://code.claude.com/docs/en/permissions),
 [Permission modes](https://code.claude.com/docs/en/permission-modes),

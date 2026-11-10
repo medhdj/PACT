@@ -18,7 +18,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | 5 | Secret files are never read (*enforced*) | Deny rules on reading keystores and the PROFILE's secret files; the guard refuses shell commands that name one | Default permission profile `pact` (sandbox denies reading keystores); the same guard for shell commands |
 | 6 | Every write to a shared tool waits for your approval (*enforced*) | `ask` on MCP tools whose name says they write; an auto mode soft rule for CLI and API writes | Each MCP server set to ask for its write tools (`default_tools_approval_mode = "writes"`); CLI and API writes: the sandbox and CORE rule 7 |
 | 7 | Verification runs in fresh, lean contexts | Agents `pact-conformity` (lighter model) and `pact-reviewer`, limited tools | Agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.codex/agents/`, unneeded features off |
-| 8 | Few permission prompts, limits kept | Auto mode; `.pact/` as a working directory (`pact permissions`) | Workspace sandbox (no prompt inside the worktree) |
+| 8 | Few permission prompts, limits kept | Auto mode; `.pact/` as a working directory (`pact permissions`) | Workspace sandbox (no prompt inside the worktree), with network on, local (adb, emulators, local servers) and remote (dependencies), as with Claude Code |
 | 9 | Cost is measurable per task | `pact metrics` reads the logs | Not yet: `pact metrics` reads Claude Code logs only |
 
 ## Where a promise is weaker, and why
@@ -29,7 +29,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | Codex | A hook cannot ask, only allow or refuse | A commit the guard cannot check is refused instead of asked | The agent stops and shows you the command; you approve it by running it |
 | Codex | The permission profile holds in the default sandbox only | Launched with `--dangerously-bypass-approvals-and-sandbox` or a sandbox flag, keystore reads rely on the guard | Don't launch PACT work with those flags |
 | Codex | MCP servers added after `pact install --codex` | Their write tools follow Codex's default | Re-run `pact install --codex`; `pact doctor` lists servers without the setting |
-| Codex | No equivalent of Claude Code's auto mode classifier (soft rules in plain language) | CLI or API writes to a shared tool are not judged by a second model | Workspace sandbox and approvals; CORE rule 7 |
+| Codex | No equivalent of Claude Code's auto mode classifier (soft rules in plain language) | With network on, CLI or API writes to a shared tool are not judged by a second model | Workspace sandbox and approvals; CORE rule 7 |
 | Codex | A sub-agent inherits the parent's whole conversation unless spawned with `fork_turns: "none"` | A verifier spawned the default way is not fresh (7) | The verification procedure and the agents' description ask for `fork_turns: "none"` |
 | Codex | Cost | 9 is not kept yet | Planned: a Codex reader in `pact metrics` |
 | Both | Hooks see shell commands, not what a script does inside | A push hidden in a script or an alias is not seen | Deny and exec rules, the classifier (Claude Code), your review before pushing |
