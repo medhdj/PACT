@@ -50,7 +50,9 @@ Projects are cloned as usual, wherever you keep them. If a project already has a
 | Claude Code | Creates the commands `/pact-study`, `/pact-orchestrator`, `/pact-reviewer`, `/pact-feature`, `/pact-bugfix`, `/pact-lead`, `/pact-handoff` in `~/.claude/skills/` | Roles one command away |
 | Claude Code | Creates the agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.claude/agents/`, each limited to `Read, Grep, Glob, Bash, Write` | Verifiers start with a small context, about a seventh of a default sub-agent's |
 | Claude Code | Shows a diff of `~/.claude/settings.json` and applies it after you confirm (backup kept): auto mode by default, deny `git push` and keystore reads, read access to `~/pact`, the commit guard hooks | Few permission prompts, hard limits that hold in every mode. See [Permissions](permissions.md) |
-| Codex | Adds a pointer to `~/pact/CORE.md` in `~/.codex/AGENTS.md` (inside a marked block) | Every new Codex session loads the core rules |
+| Codex | Copies `~/pact/CORE.md` into `~/.codex/AGENTS.md` (inside a marked block; Codex has no import) | Every new Codex session has the core rules |
+| Codex | Creates the skills `$pact-study`, `$pact-orchestrator`, … in `~/.agents/skills/` and the agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.codex/agents/` | Roles one command away, lean verifiers |
+| Codex | Shows the changes, then applies them after you confirm (backups kept): the commit guard hooks in `~/.codex/hooks.json`, exec rules against push and merge in `~/.codex/rules/pact.rules`, the `pact` permission profile (keystores never read) and approval for MCP write tools in `~/.codex/config.toml` | Same limits as with Claude Code. Open Codex once and trust the two PACT hooks with `/hooks`. See [What PACT promises](promises.md) |
 
 Without options, `pact install` connects every agent it detects. With `--claude` and/or `--codex`, it
 connects only those, even if not detected. Running it again is safe: it replaces its own block

@@ -51,7 +51,8 @@ or call `~/pact/bin/pact`.
 
 **The agent does not seem to know PACT.**
 Start a **new** session: configuration is loaded at startup. Run `pact doctor`. For Claude Code,
-`~/.claude/CLAUDE.md` must contain the `PACT` block; for Codex, `~/.codex/AGENTS.md`. For other
+`~/.claude/CLAUDE.md` must contain the `PACT` block; for Codex, `~/.codex/AGENTS.md` (a copy of CORE:
+re-run `pact install --codex` after updating PACT). For other
 agents, run `pact link` in the worktree or tell the agent to read `~/pact/CORE.md`.
 
 **The agent says it found no profile.**

@@ -127,9 +127,62 @@ EOF
   done
 }
 
+# Codex: same guarantees as Claude Code with Codex's mechanisms (docs/promises.md).
+CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
+CODEX_SKILLS="$HOME/.agents/skills"
+# Lighter model for conformity (the Claude side uses sonnet). Override: PACT_CODEX_LIGHT_MODEL.
+CODEX_LIGHT_MODEL="${PACT_CODEX_LIGHT_MODEL:-gpt-6.1-terra}"
+
+# Codex has no import: CORE is copied into the block, and `pact doctor` checks it is current.
+codex_core_block() {
+  printf '%s\n\n' "PACT core rules, copied from ~/pact/CORE.md by \`pact install --codex\` (re-run it after a PACT update)."
+  cat "$PACT_HOME/CORE.md"
+}
+
 install_codex() {
-  add_block "$HOME/.codex/AGENTS.md" "Before any work, read ~/pact/CORE.md and follow it (it tells you how to find this project's PACT profile). Roles: ~/pact/roles/<role>.md."
-  echo "Codex: PACT pointer added to ~/.codex/AGENTS.md"
+  add_block "$CODEX_DIR/AGENTS.md" "$(codex_core_block)"
+  for role in $ROLES; do rm -rf "$CODEX_SKILLS/pact-$role"; done
+  for role in $ENTRY_ROLES; do
+    mkdir -p "$CODEX_SKILLS/pact-$role"
+    cat > "$CODEX_SKILLS/pact-$role/SKILL.md" <<EOF
+---
+name: pact-$role
+description: $(role_description "$role")
+---
+
+Act as the PACT $role role. The core rules are in your instructions (CORE, including §0, the project
+PROFILE); read \`~/pact/roles/$role.md\` and follow it. The rest of the human's message is their context.
+EOF
+  done
+  mkdir -p "$CODEX_DIR/agents"
+  for role in $VERIFIER_ROLES; do
+    {
+      echo "# Written by pact install --codex: a PACT verifier with a small start-up context."
+      echo "name = \"pact-$role\""
+      echo "description = \"$(role_description "$role") Started by the PACT verification procedure, with paths only; spawn it with fork_turns \\\"none\\\" (a fresh context).\""
+      [ "$(verifier_model "$role")" = "sonnet" ] && echo "model = \"$CODEX_LIGHT_MODEL\""
+      cat <<EOF
+developer_instructions = """
+You are a PACT $role verifier in a fresh context. The core rules are in your instructions (CORE,
+including §0, the project PROFILE); read ~/pact/roles/$role.md and follow it. Your message gives the
+paths: the spec, the worktree, the base and the report file. Write the full report to that file; your
+final message is its verdict line and the file path.
+"""
+
+[features]
+apps = false
+browser_use = false
+computer_use = false
+image_generation = false
+in_app_browser = false
+multi_agent = false
+EOF
+    } > "$CODEX_DIR/agents/pact-$role.toml"
+  done
+  echo "Codex: CORE copied into $CODEX_DIR/AGENTS.md; skills \$pact-{${ENTRY_ROLES// /,}} and agents pact-{${VERIFIER_ROLES// /,}} installed"
+  command -v python3 >/dev/null 2>&1 || { echo "Codex guard and permissions: skipped (python3 not found)"; return 0; }
+  "$PACT_HOME/bin/pact-codex" user-settings $YES \
+    || echo "Codex guard and permissions: not applied (re-run: pact install --codex)"
 }
 
 cmd_uninstall() {
@@ -140,7 +193,13 @@ cmd_uninstall() {
       || echo "Claude Code permissions: left in place"
   fi
   strip_block "$HOME/.claude/CLAUDE.md"
-  strip_block "$HOME/.codex/AGENTS.md"
+  for role in $ROLES; do rm -rf "$CODEX_SKILLS/pact-$role"; done
+  for role in $VERIFIER_ROLES; do rm -f "$CODEX_DIR/agents/pact-$role.toml"; done
+  if [ -f "$CODEX_DIR/hooks.json" ] || [ -f "$CODEX_DIR/rules/pact.rules" ]; then
+    command -v python3 >/dev/null 2>&1 && "$PACT_HOME/bin/pact-codex" user-settings --remove \
+      || echo "Codex guard and permissions: left in place"
+  fi
+  strip_block "$CODEX_DIR/AGENTS.md"
   echo "PACT adapters removed (your ~/pact files are untouched)."
 }
 
@@ -201,8 +260,20 @@ cmd_doctor() {
   for role in $VERIFIER_ROLES; do [ -f "$HOME/.claude/agents/pact-$role.md" ] || missing="$missing pact-$role"; done
   [ -z "$missing" ] && echo "Claude Code: verifier agents installed" \
     || echo "Claude Code: verifier agents missing:$missing (run: pact install --claude)"
-  [ -f "$HOME/.codex/AGENTS.md" ] && grep -qF "~/pact/CORE.md" "$HOME/.codex/AGENTS.md" \
-    && echo "Codex: CORE pointer present" || echo "Codex: not installed"
+  if [ -f "$CODEX_DIR/AGENTS.md" ] && grep -qF "$MARK_BEGIN" "$CODEX_DIR/AGENTS.md"; then
+    local current
+    current="$(awk -v b="$MARK_BEGIN" -v e="$MARK_END" '$0==e{p=0} p; $0==b{p=1}' "$CODEX_DIR/AGENTS.md")"
+    [ "$current" = "$(codex_core_block)" ] && echo "Codex: CORE copied, current" \
+      || echo "Codex: CORE copy outdated (run: pact install --codex)"
+    missing=""
+    for role in $VERIFIER_ROLES; do [ -f "$CODEX_DIR/agents/pact-$role.toml" ] || missing="$missing pact-$role"; done
+    for role in $ENTRY_ROLES; do [ -f "$CODEX_SKILLS/pact-$role/SKILL.md" ] || missing="$missing \$pact-$role"; done
+    [ -z "$missing" ] && echo "Codex: skills and verifier agents installed" \
+      || echo "Codex: missing:$missing (run: pact install --codex)"
+    command -v python3 >/dev/null 2>&1 && "$PACT_HOME/bin/pact-codex" doctor || true
+  else
+    echo "Codex: not installed"
+  fi
   if git rev-parse --git-dir >/dev/null 2>&1; then
     local dir; dir="$(project_pact_dir)"
     if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"

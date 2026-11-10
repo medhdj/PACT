@@ -6,8 +6,8 @@ knowledge is kept, and when a human decides. It is independent of the agent, of 
 several agents, and of the project.
 
 PACT is made of plain Markdown files and a small helper. Agents read the files; nothing runs in
-the background. For Claude Code, the helper also installs permission settings and a commit guard
-that checks agent commits.
+the background. For Claude Code and Codex, the helper also installs permission settings and a commit
+guard that checks agent commits.
 
 ## Read in this order
 
@@ -19,6 +19,7 @@ that checks agent commits.
 | 4 | [Workflows](workflows.md) | Step-by-step: study, chantier, bug fix, review, lead, handoff |
 | 5 | [Multi-agent orchestration](orchestration.md) | Running workers in parallel, with Orca or by hand |
 |   | [Permissions and the commit guard](permissions.md) | Fewer prompts, hard limits on push and secrets, guarded agent commits |
+|   | [What PACT promises](promises.md) | The same guarantees with Claude Code and Codex, how each keeps them, and the gaps |
 |   | [Measuring cost](metrics.md) | Token use and cost per task and role, and how to compare with and without PACT |
 | 6 | [Migration guide](migration.md) | Adopting PACT on existing projects, agent files and work in progress |
 |   | [Worked example: Android project](example-migration.md) | A real migration, anonymized: findings, surprises, lessons |

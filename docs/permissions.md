@@ -183,12 +183,16 @@ risk zones small.
 
 - Shared tool writes rely on tool names and the classifier: a write tool with an unusual name, called
   outside auto mode, is not caught. CORE rule 7 still applies as text.
+- The guard also refuses any push or merge command (`git -C dir push`, chains, `gh pr merge`,
+  `gh release …`) and shell commands that name a secret file. It scans the whole command line, so a
+  command that only prints the words (`echo 'git push'`) is refused too.
 - The guard needs `python3`. It reads only simple commands, by design. It checks `git commit`
   only; other commands that create commits ask you, since it cannot check their content.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
   `grep -r` over a folder.
-- Other agents: Codex has its own approval and sandbox settings; PACT installs nothing there yet,
-  and CORE's rules apply as text.
+- Codex: `pact install --codex` installs the same guard (hooks), exec rules against push and merge,
+  a permission profile that denies reading keystores, and approval for MCP write tools. Mechanisms
+  and gaps: [What PACT promises](promises.md).
 
 References: [Configure permissions](https://code.claude.com/docs/en/permissions),
 [Permission modes](https://code.claude.com/docs/en/permission-modes),

@@ -1,0 +1,289 @@
+#!/usr/bin/env -S python3 -I
+"""PACT x Codex: the same guarantees as the Claude Code adapter, with Codex's own mechanisms.
+  pact-codex guard-pre | guard-post       hook entry points (hook JSON on stdin)
+  pact-codex user-settings [--yes] [--remove]
+  pact-codex doctor
+The guard logic is shared with bin/pact-claude (loaded from it). It never prints secret values.
+"""
+import difflib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sys
+import time
+
+PACT_HOME = os.path.abspath(os.environ.get("PACT_HOME") or os.path.expanduser("~/pact"))
+SELF = os.path.join(PACT_HOME, "bin", "pact-codex")
+CODEX_HOME = os.path.abspath(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
+HOOKS = os.path.join(CODEX_HOME, "hooks.json")
+CONFIG = os.path.join(CODEX_HOME, "config.toml")
+RULES = os.path.join(CODEX_HOME, "rules", "pact.rules")
+
+
+def load_shared():
+    path = os.path.join(PACT_HOME, "bin", "pact-claude")
+    loader = importlib.machinery.SourceFileLoader("pact_shared", path)
+    spec = importlib.util.spec_from_loader("pact_shared", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    mod.AGENT = "codex"
+    return mod
+
+
+pc = load_shared()
+
+# Exec rules: refused before any hook or approval, in every approval and sandbox mode. Exact prefixes
+# only (`git -C dir push` is not one): the PreToolUse guard catches the other forms.
+RULES_TEXT = """# PACT (~/pact): agents never push or merge; the human does. Written by `pact install --codex`.
+prefix_rule(pattern = ["git", "push"], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["git", "subtree", "push"], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "forbidden", justification = "PACT: the human merges")
+prefix_rule(pattern = ["gh", "repo", "sync"], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["gh", "release", ["create", "upload", "edit", "delete"]], decision = "forbidden", justification = "PACT: the human publishes")
+"""
+
+ROOT_BEGIN, ROOT_END = "# PACT:BEGIN (top-level keys)", "# PACT:END (top-level keys)"
+TABLES_BEGIN, TABLES_END = "# PACT:BEGIN (tables)", "# PACT:END (tables)"
+MCP_MARK = "# PACT: MCP tools that write ask the human"
+ROOT_TEXT = 'default_permissions = "pact"'
+TABLES_TEXT = """[permissions.pact]
+description = "PACT: workspace access; keystores never read"
+extends = ":workspace"
+
+[permissions.pact.filesystem.":project_roots"]
+"**/*.jks" = "deny"
+"**/*.keystore" = "deny"
+"**/*.p12" = "deny\""""
+TABLE_RE = re.compile(r"^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
+MCP_SERVER_RE = re.compile(r'^\s*\[\s*mcp_servers\.("[^"]+"|[A-Za-z0-9_-]+)\s*\]\s*(#.*)?$')
+
+
+# ---------------------------------------------------------------- guard
+
+def guard_pre():
+    pc.guard_pre()
+
+
+def guard_post():
+    pc.guard_post()
+
+
+# ---------------------------------------------------------------- files
+
+def read_text(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def confirm_and_write(path, old, new, yes):
+    if new == old:
+        print("%s: already up to date" % path)
+        return True
+    print("\n".join(difflib.unified_diff(old.splitlines(), new.splitlines(), path + " (current)",
+                                         path + " (with PACT)", lineterm="")))
+    if not yes:
+        if not sys.stdin.isatty():
+            pc.die("not a terminal: read the diff above, then re-run with --yes to apply it")
+        if input("Apply these changes to %s? [y/N] " % path).strip().lower() not in ("y", "yes"):
+            print("Nothing changed.")
+            return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path) and path != RULES:  # PACT's own file: no backup
+        backup = path + ".pact-backup-" + time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(path, backup)
+        print("Backup: " + backup)
+    if new:
+        tmp = path + ".pact-tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(new)
+        os.replace(tmp, path)
+        print("Updated " + path)
+    else:
+        os.remove(path)
+        print("Removed " + path)
+    return True
+
+
+def is_pact_hook(entry):
+    return any("pact-codex guard-" in (h.get("command") or "") for h in entry.get("hooks", []))
+
+
+def hooks_settings(remove):
+    old = pc.load_json(HOOKS)
+    s = json.loads(json.dumps(old))
+    hooks = s.setdefault("hooks", {})
+    for event, name in (("PreToolUse", "pre"), ("PostToolUse", "post")):
+        lst = [e for e in hooks.get(event, []) if not is_pact_hook(e)]
+        if not remove:
+            lst.append({"matcher": "^Bash$", "hooks": [
+                {"type": "command", "command": "%s guard-%s" % (SELF, name), "timeout": 15}]})
+        if lst:
+            hooks[event] = lst
+        else:
+            hooks.pop(event, None)
+    if not hooks:
+        s.pop("hooks", None)
+    return old, s
+
+
+def strip_pact(lines):
+    """Remove PACT's own lines only. Codex rewrites config.toml (e.g. when hooks are trusted) and may
+    move its own lines between PACT's markers, so the markers only say that PACT installed them;
+    what is removed is PACT's key, its two permission tables and its per-server MCP lines."""
+    text = [ln.strip() for ln in lines]
+    has_root, has_tables = ROOT_BEGIN in text, TABLES_BEGIN in text
+    out, in_pact_table = [], False
+    for line in lines:
+        s = line.strip()
+        m = TABLE_RE.match(line)
+        if m:
+            name = m.group(1).replace(" ", "")
+            in_pact_table = has_tables and (name == "permissions.pact" or name.startswith("permissions.pact."))
+            if in_pact_table:
+                continue
+        if in_pact_table and not s.startswith("#"):
+            continue
+        if s in (ROOT_BEGIN, ROOT_END, TABLES_BEGIN, TABLES_END) or s.endswith(MCP_MARK):
+            continue
+        if has_root and s == ROOT_TEXT:
+            continue
+        out.append(line)
+    return out
+
+
+def root_keys(lines):
+    """Top-level keys (before the first table) and the index of the first table line."""
+    keys = set()
+    for i, line in enumerate(lines):
+        if TABLE_RE.match(line):
+            return keys, i
+        m = re.match(r'^\s*("[^"]+"|[A-Za-z0-9_.-]+)\s*=', line)
+        if m:
+            keys.add(m.group(1).strip('"'))
+    return keys, len(lines)
+
+
+def config_text(text, remove):
+    """config.toml with PACT's blocks (top-level keys at the top, tables at the end, one line per MCP
+    server), or without them. Returns (new_text, warnings)."""
+    warnings = []
+    lines = strip_pact(text.splitlines())
+    while lines and not lines[-1].strip():
+        lines.pop()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if remove:
+        return ("\n".join(lines) + "\n") if lines else "", warnings
+    keys, _ = root_keys(lines)
+    tables = {TABLE_RE.match(ln).group(1).replace(" ", "") for ln in lines if TABLE_RE.match(ln)}
+    head = []
+    if "default_permissions" in keys:
+        warnings.append("config.toml already sets default_permissions: PACT's profile (keystores never read) "
+                        "is not the default; the guard still refuses keystore reads by command.")
+    else:
+        head = [ROOT_BEGIN, ROOT_TEXT, ROOT_END, ""]
+    out = []
+    i = 0
+    while i < len(lines):
+        out.append(lines[i])
+        if MCP_SERVER_RE.match(lines[i]):
+            j = i + 1
+            has = False
+            while j < len(lines) and not TABLE_RE.match(lines[j]):
+                if re.match(r"^\s*default_tools_approval_mode\s*=", lines[j]):
+                    has = True
+                j += 1
+            if not has:
+                out.append('default_tools_approval_mode = "writes"  ' + MCP_MARK)
+        i += 1
+    tail = []
+    if any(t.startswith("permissions.pact") for t in tables):
+        warnings.append("config.toml already defines [permissions.pact]; PACT's tables were not added.")
+    else:
+        tail = ["", TABLES_BEGIN, TABLES_TEXT, TABLES_END]
+    return "\n".join(head + out + tail).lstrip("\n") + "\n", warnings
+
+
+def user_settings(yes, remove):
+    old, new = hooks_settings(remove)
+    if new != old:
+        a = json.dumps(old, indent=2, ensure_ascii=False) + "\n" if old else ""
+        b = json.dumps(new, indent=2, ensure_ascii=False) + "\n" if new else ""
+        confirm_and_write(HOOKS, a, b, yes)
+    else:
+        print("%s: already up to date" % HOOKS)
+    confirm_and_write(RULES, read_text(RULES), "" if remove else RULES_TEXT, yes)
+    text = read_text(CONFIG)
+    new_text, warnings = config_text(text, remove)
+    confirm_and_write(CONFIG, text, new_text, yes)
+    for w in warnings:
+        print("Warning: " + w)
+    if not remove:
+        print("Codex: open Codex once, run /hooks and trust the two PACT hooks (Codex skips untrusted hooks).")
+
+
+# ---------------------------------------------------------------- doctor
+
+def hook_index(event):
+    lst = (pc.load_json(HOOKS).get("hooks") or {}).get(event, [])
+    for i, e in enumerate(lst):
+        if is_pact_hook(e):
+            return i
+    return None
+
+
+def doctor():
+    print("Codex settings (%s):" % CODEX_HOME)
+    cfg = read_text(CONFIG)
+    for event, key in (("PreToolUse", "pre_tool_use"), ("PostToolUse", "post_tool_use")):
+        i = hook_index(event)
+        if i is None:
+            print("  PACT %s hook: missing (run: pact install --codex)" % event)
+            continue
+        trusted = ('[hooks.state."%s:%s:%d:0"]' % (HOOKS, key, i)) in cfg
+        print("  PACT %s hook: %s" % (event, "installed, trusted" if trusted else
+                                      "installed, NOT trusted (open Codex, run /hooks, trust it)"))
+    print("  exec rules (no push, no merge): %s" % ("ok" if read_text(RULES) == RULES_TEXT
+                                                   else "missing or changed (run: pact install --codex)"))
+    lines = cfg.splitlines()
+    keys, _ = root_keys(lines)
+    print("  default permission profile: %s" % (
+        "pact (keystores never read)" if ROOT_TEXT in lines and TABLES_BEGIN in lines else
+        "not PACT's (run: pact install --codex)"))
+    bare = []
+    for i, line in enumerate(lines):
+        m = MCP_SERVER_RE.match(line)
+        if m:
+            j, has = i + 1, False
+            while j < len(lines) and not TABLE_RE.match(lines[j]):
+                has = has or bool(re.match(r"^\s*default_tools_approval_mode\s*=", lines[j]))
+                j += 1
+            if not has:
+                bare.append(m.group(1))
+    print("  MCP servers whose write tools ask: %s" % ("all" if not bare else
+                                                       "missing for " + ", ".join(bare) + " (run: pact install --codex)"))
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else ""
+    if cmd == "guard-pre":
+        guard_pre()
+    elif cmd == "guard-post":
+        guard_post()
+    elif cmd == "user-settings":
+        user_settings("--yes" in args, "--remove" in args)
+    elif cmd == "doctor":
+        doctor()
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
