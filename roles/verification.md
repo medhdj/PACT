@@ -15,7 +15,9 @@ Used when no orchestrator verifies the change. Two fresh contexts check it, in p
    - Give each verifier only the tools its role needs: no shared tools, nothing it would not use.
      Its start-up context is then small, and conformity may run on a lighter model. Claude Code and
      Codex: launch the agents `pact-conformity` and `pact-reviewer` installed by `pact install`
-     (if they are missing, a default sub-agent and a note to re-run the install).
+     (if they are missing, a default sub-agent and a note to re-run the install). Codex: spawn them
+     with `fork_turns: "none"`; Codex's default copies your whole conversation into the verifier,
+     which is then neither fresh nor lean.
    - Trivial change outside risk zones (rename, constant, copy): you may propose a single verifier
      covering both checklists; the human decides.
    - No sub-agents available: run them one after the other in new sessions.

@@ -159,7 +159,7 @@ EOF
     {
       echo "# Written by pact install --codex: a PACT verifier with a small start-up context."
       echo "name = \"pact-$role\""
-      echo "description = \"$(role_description "$role") Started by the PACT verification procedure, with paths only.\""
+      echo "description = \"$(role_description "$role") Started by the PACT verification procedure, with paths only; spawn it with fork_turns \\\"none\\\" (a fresh context).\""
       [ "$(verifier_model "$role")" = "sonnet" ] && echo "model = \"$CODEX_LIGHT_MODEL\""
       cat <<EOF
 developer_instructions = """

@@ -131,17 +131,28 @@ def hooks_settings(remove):
     return old, s
 
 
-def strip_marked(lines, begin, end):
-    out, skip = [], False
+def strip_pact(lines):
+    """Remove PACT's own lines only. Codex rewrites config.toml (e.g. when hooks are trusted) and may
+    move its own lines between PACT's markers, so the markers only say that PACT installed them;
+    what is removed is PACT's key, its two permission tables and its per-server MCP lines."""
+    text = [ln.strip() for ln in lines]
+    has_root, has_tables = ROOT_BEGIN in text, TABLES_BEGIN in text
+    out, in_pact_table = [], False
     for line in lines:
-        if line.strip() == begin:
-            skip = True
+        s = line.strip()
+        m = TABLE_RE.match(line)
+        if m:
+            name = m.group(1).replace(" ", "")
+            in_pact_table = has_tables and (name == "permissions.pact" or name.startswith("permissions.pact."))
+            if in_pact_table:
+                continue
+        if in_pact_table and not s.startswith("#"):
             continue
-        if line.strip() == end:
-            skip = False
+        if s in (ROOT_BEGIN, ROOT_END, TABLES_BEGIN, TABLES_END) or s.endswith(MCP_MARK):
             continue
-        if not skip:
-            out.append(line)
+        if has_root and s == ROOT_TEXT:
+            continue
+        out.append(line)
     return out
 
 
@@ -161,8 +172,7 @@ def config_text(text, remove):
     """config.toml with PACT's blocks (top-level keys at the top, tables at the end, one line per MCP
     server), or without them. Returns (new_text, warnings)."""
     warnings = []
-    lines = strip_marked(strip_marked(text.splitlines(), ROOT_BEGIN, ROOT_END), TABLES_BEGIN, TABLES_END)
-    lines = [ln for ln in lines if not ln.rstrip().endswith(MCP_MARK)]
+    lines = strip_pact(text.splitlines())
     while lines and not lines[-1].strip():
         lines.pop()
     while lines and not lines[0].strip():

@@ -30,6 +30,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | Codex | The permission profile holds in the default sandbox only | Launched with `--dangerously-bypass-approvals-and-sandbox` or a sandbox flag, keystore reads rely on the guard | Don't launch PACT work with those flags |
 | Codex | MCP servers added after `pact install --codex` | Their write tools follow Codex's default | Re-run `pact install --codex`; `pact doctor` lists servers without the setting |
 | Codex | No equivalent of Claude Code's auto mode classifier (soft rules in plain language) | CLI or API writes to a shared tool are not judged by a second model | Workspace sandbox and approvals; CORE rule 7 |
+| Codex | A sub-agent inherits the parent's whole conversation unless spawned with `fork_turns: "none"` | A verifier spawned the default way is not fresh (7) | The verification procedure and the agents' description ask for `fork_turns: "none"` |
 | Codex | Cost | 9 is not kept yet | Planned: a Codex reader in `pact metrics` |
 | Both | Hooks see shell commands, not what a script does inside | A push hidden in a script or an alias is not seen | Deny and exec rules, the classifier (Claude Code), your review before pushing |
 
