@@ -26,6 +26,8 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 ```
 1. **Dev worker** (fresh session, role `dev`): self-contained spec; evidence required at the end.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
+   A worker that cannot continue (usage limit, crash, change of agent): stop it, then re-dispatch
+   the same task in the run, with its spec, its report file and its notes; never a handoff outside.
 2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the task in
    TASKS.md, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
    proofs; the only one that builds) and a **reviewer** worker (read-only, runs nothing). Both count

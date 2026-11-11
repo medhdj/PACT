@@ -1,6 +1,8 @@
 # Role: Handoff (extract knowledge before closing a long session)
 
-Use this when a session is long or was compacted, before replacing it with a fresh one.
+Use this when a session is long or was compacted, before replacing it with a fresh one; also before
+handing a task in progress to another session or agent (usage limit, crash, other tool): then also
+write where you stopped and the uncommitted files (`git status`) in STATE.md or the task's folder.
 Your memory is incomplete: verify against sources, never invent.
 
 ## Do
