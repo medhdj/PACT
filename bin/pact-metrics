@@ -24,6 +24,9 @@ ROLE_RE = re.compile(r"roles/([a-z][a-z-]*)\.md|<command-name>/pact-([a-z][a-z-]
 # The chantier folder a session actually reads beats the name given to the orchestrator command.
 CHANTIER_PATH_RE = re.compile(r"chantiers/([\w.-]+)/")
 CHANTIER_ARG_RE = re.compile(r"/pact-orchestrator(?:</command-name>\s*<command-args>|\s+)([\w.-]+)")
+# A worktree's agent reads its project's shared `<main checkout>/.pact/` early (CORE §0): the path
+# names the project even after the worktree is deleted.
+PACT_DIR_RE = re.compile(r"(?<![\w.~/-])((?:~|/)[^\s\"'`<>()|;,]*?)/\.pact/")
 OPENING_PROMPTS = 3
 OPENING_TOOL_CALLS = 20
 
@@ -163,6 +166,24 @@ def project_paths(project):
     return main, paths
 
 
+def session_project(meta):
+    """Main checkout of the session's repository. A session whose directory is gone (a deleted
+    worktree) is attached through the first `<dir>/.pact/` path in its opening prompts and tool calls."""
+    if meta["cwd"] and os.path.isdir(meta["cwd"]):
+        return main_checkout(meta["cwd"])
+    text = "\n".join(meta["prompts"] + meta["tool_inputs"])
+    for m in PACT_DIR_RE.finditer(text):
+        main = main_checkout(os.path.expanduser(m.group(1)))
+        if main:
+            return main
+    # A worktree that lived inside its repository's folder: the nearest folder still there.
+    parent = os.path.dirname(meta["cwd"] or "")
+    while parent and parent != "/" and not os.path.isdir(parent):
+        parent = os.path.dirname(parent)
+    main = main_checkout(parent) if parent and parent != "/" else None
+    return main if main and under(meta["cwd"], main) else None
+
+
 def under(path, root):
     return bool(path) and (path == root or path.startswith(root.rstrip("/") + "/"))
 
@@ -222,6 +243,8 @@ def main():
     groups = collections.OrderedDict()
     unpriced = collections.Counter()
     sessions_seen = set()
+    unattributed = set()  # with --project: sessions in deleted directories attached to no project
+    parent_project = {}  # parent session id -> its project, read once
     for meta, calls in claude_sessions():
         if session and meta["session"] != session and meta["parent"] != session:
             continue
@@ -237,8 +260,23 @@ def main():
             if not parent_ok:
                 continue
         if proj:
-            m = main_checkout(meta["cwd"])
+            m = session_project(meta)
+            gone = not (meta["cwd"] and os.path.isdir(meta["cwd"]))
+            if m is None and gone and meta["parent"]:
+                # A sub-agent in a deleted worktree belongs to its parent session's project.
+                if meta["parent"] not in parent_project:
+                    try:
+                        pm, _ = read_claude_transcript(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+                            meta["file"]))), meta["parent"] + ".jsonl"), meta["parent"])
+                        parent_project[meta["parent"]] = session_project(pm)
+                    except OSError:  # parent log removed: no project
+                        parent_project[meta["parent"]] = None
+                m = parent_project[meta["parent"]]
             if m != proj[0] and not any(under(meta["cwd"], p) for p in proj[1]):
+                if m is None and gone and not (wt and not under(meta["cwd"], wt)) \
+                        and any(not ((a.since and c["ts"][:10] < a.since) or (a.until and c["ts"][:10] > a.until))
+                                for c in calls):
+                    unattributed.add(meta["session"])
                 continue
         if wt and not under(meta["cwd"], wt):
             continue
@@ -265,9 +303,15 @@ def main():
             else:
                 g["cost"] += cost
 
+    footer = ("%d sessions in deleted directories not attributed to any project" % len(unattributed)
+              if unattributed else None)
     if not groups:
+        if footer:
+            print(footer, file=sys.stderr)
         die("no matching agent activity")
     if a.json:
+        if footer:
+            print(footer, file=sys.stderr)
         for key, g in groups.items():
             out = dict(zip(keys, key))
             out.update({k: (len(v) if k == "sessions" else round(v, 4) if k == "cost" else v) for k, v in g.items()})
@@ -301,6 +345,9 @@ def main():
     if unpriced:
         print()
         print("Not priced (unknown model, cost counted as 0): " + ", ".join("%s (%d calls)" % kv for kv in unpriced.items()))
+    if footer:
+        print()
+        print(footer)
 
 
 if __name__ == "__main__":
