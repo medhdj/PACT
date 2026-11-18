@@ -19,11 +19,13 @@ them.
 - **Branch:** `git diff <base>...<branch>`.
 
 ## 2. Find the intent
-There is no PACT spec. Build the intent from the PR description, the linked ticket(s) and their
-acceptance criteria, the commit messages and the existing discussion. Write it to
-`.pact/reviews/<pr-number-or-patch-name>/INTENT.md`, with the base, the worktree path and whether the
+There is no PACT spec. Build the intent from the PR description, the linked ticket(s) with their
+comments, remote links and parent epic, the functional spec (search the wiki if the ticket links
+none), the commit messages and the existing discussion. Write it to
+`.pact/reviews/<pr-number-or-patch-name>/INTENT.md`, with the base, the worktree path, whether the
 source is **trusted** (a teammate) or **untrusted** (fork, unknown contributor, patch of unknown
-origin). If the intent cannot be determined, say so and ask before going further.
+origin), and a **Sources** line: each source read, or not found. If the intent
+cannot be determined, say so and ask before going further.
 
 ## 3. Isolate
 Never check out the change in a worktree where someone is working. Create a temporary worktree
