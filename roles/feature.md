@@ -3,8 +3,9 @@
 For a feature ticket small enough to be **one task**. Larger work is a chantier (orchestrator).
 
 ## Do
-1. Read `~/pact/CORE.md` and the project PROFILE. Read the ticket (and its linked study or
-   `HANDOFF.md`, if any) and the code it touches.
+1. Read `~/pact/CORE.md` and the project PROFILE. Read the ticket with its comments, remote
+   links, linked tickets and parent epic, the functional spec or study it points to (search the wiki
+   if none is linked), any linked PR, and `HANDOFF.md` if any; then the code it touches.
 2. **Size check.** If the ticket spans several modules, touches hot files or a risk zone, or splits
    naturally into several tasks, stop and propose a chantier instead
    (`pact new-chantier <name>`, then `/pact-orchestrator <name>`).
@@ -15,8 +16,8 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
    - Constraints: invariants, do-not-touch boundaries, PROFILE conventions;
    - Ownership: what you may edit;
    - Acceptance: exact commands or observable evidence (tests to add, proof commands, manual check);
-   - Sources: the files, branches and commits you read to write it, without conclusions, so the
-     verifiers do not search for them again.
+   - Sources: each ticket source read, or not found, then the files, branches and commits you
+     read, without conclusions, so the verifiers do not search for them again.
    List open questions; ask, don't guess.
 4. Implement with the smallest diff that meets the acceptance criteria. Stay inside Ownership. Add
    tests for the new behavior (write them first when practical).
