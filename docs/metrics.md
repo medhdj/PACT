@@ -71,6 +71,7 @@ pact metrics --project . --by chantier                        # every chantier o
 pact metrics --session current --by role                      # this session and its sub-agents
 pact metrics --worktree ../my-app-pr-123 --by role            # a review done over several sessions
 pact metrics --project . --since 2026-11-01 --by day,role --json
+pact metrics --project . --by agent,role                      # Claude Code against Codex
 ```
 
 | Option | Meaning |
@@ -78,11 +79,11 @@ pact metrics --project . --since 2026-11-01 --by day,role --json
 | `--project DIR` | Sessions in the repository's main checkout and its worktrees, current or deleted (see Limits) |
 | `--chantier NAME` | Sessions that read `chantiers/NAME/` early on (prompts or first tool calls), or whose `/pact-orchestrator` argument is NAME; sub-agents follow their parent |
 | `--worktree DIR` | Sessions run in DIR |
-| `--session ID\|current` | One session and its sub-agents; `current` is the latest session of the current directory |
+| `--session ID\|current` | One session and its sub-agents; `current` is the latest Claude Code session of the current directory |
 | `--since`, `--until` | Dates, inclusive |
-| `--by KEYS` | Grouping among `worktree`, `branch`, `role`, `chantier`, `model`, `day`, `session` (default `worktree,role`) |
+| `--by KEYS` | Grouping among `worktree`, `branch`, `role`, `chantier`, `model`, `day`, `session`, `agent` (`claude-code` or `codex`) (default `worktree,role`) |
 | `--json` | One JSON object per group |
-| `--logs DIR` | Claude Code config folder to read, repeatable (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
+| `--logs DIR` | Claude Code config folder to read, repeatable (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`); Codex rollouts are read from `$CODEX_HOME` (default `~/.codex`) either way |
 | `--prices FILE` | Price table (default `adapters/claude-code-prices.json`) |
 
 Example (a real chantier, three tasks):
@@ -105,16 +106,50 @@ Example (a real chantier, three tasks):
    role file or `/pact-<role>` command in its opening prompts).
 3. **Sum and price** with the price table.
 
-Readers: **Claude Code** (`~/.claude/projects/*/*.jsonl`, sub-agents in `<session>/subagents/`).
+### Readers
+
+Both readers feed one table; `--by agent` separates them. Other agents (OpenTelemetry exports, …)
+need their own reader; nothing else changes.
+
+**Claude Code** reads `~/.claude/projects/*/*.jsonl` (sub-agents in `<session>/subagents/`).
 Responses are written several times while streaming, and a resumed or forked session copies earlier
-responses into its own file; each response is counted once, in the oldest file that holds it. Other agents (Codex,
-OpenTelemetry exports) need their own reader; nothing else changes.
+responses into its own file; each response is counted once, in the oldest file that holds it.
+
+**Codex** reads `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), and nothing
+else under `~/.codex`. Per rollout:
+
+| Rollout record | Used for |
+|---|---|
+| first `session_meta` | session `id`, `cwd`, `git.branch`, `parent_thread_id` (sub-agent of), `forked_from_id`, `agent_role`, `subagent_history_start_ordinal` |
+| `turn_context` | `model` of the calls that follow |
+| `response_item` `message` (role `user`) | opening prompts (role, chantier); injected `AGENTS.md` and environment blocks are skipped |
+| `response_item` `function_call` / `custom_tool_call` | first tool calls (chantier, project of a deleted worktree) |
+| `event_msg` `token_count` | one model call, from `info.last_token_usage` |
+
+Token fields (`info.last_token_usage`) map to the cost model like this:
+
+| Codex field | `pact metrics` | Note |
+|---|---|---|
+| `input_tokens − cached_input_tokens − cache_write_input_tokens` | new input | Codex `input_tokens` includes the cached part |
+| `cache_write_input_tokens` | cache write (5 min price) | 0 in the rollouts seen so far |
+| `cached_input_tokens` | cache read | |
+| `output_tokens` | output | includes `reasoning_output_tokens` (`total_tokens = input_tokens + output_tokens`) |
+| `info.total_token_usage` | not summed | only to drop an event repeated with the same total |
+
+Each call is counted once. A spawned sub-agent's rollout starts with a replay of its parent's history
+(records before `subagent_history_start_ordinal`): skipped. A forked session that copies token events
+of the session it was forked from does not count them again. Sub-agents (`parent_thread_id`) are
+grouped under their parent's session and follow its project and chantier as Claude Code sub-agents
+do. A Codex sub-agent gets its task as an encrypted message, so when its own prompts and first tool
+calls name no chantier it takes its parent's, in `--by chantier` rows as well. Their role comes from `agent_role` when it names a PACT agent (`pact-conformity`,
+`pact-reviewer`), as `agentType` does for Claude Code.
 
 ### Prices
 
 `adapters/claude-code-prices.json` holds the published per-token prices with their source and the
 date they were read. Prices change: update the file from the source page, or pass `--prices`.
-Models missing from the table are listed as "not priced". Fast mode cache prices are scaled from
+Models missing from the table are listed as "not priced", with their tokens still counted. The
+table has no Codex model yet: Codex calls show tokens and a cost of 0. Fast mode cache prices are scaled from
 the fast input price (an approximation).
 
 ### Keep the logs
@@ -137,5 +172,17 @@ copy older logs to a local folder if needed. Logs can hold sensitive data: keep 
   `.pact/` first moves to that repository once its worktree is removed, so totals before and after a
   worktree cleanup can differ.
 - `--session current` measures up to the last message written, so the final reply is not counted.
+  It finds Claude Code sessions only; for Codex, pass the session id (the `session_meta` id, also in
+  the rollout file name).
+- Codex: no dollar cost (no Codex prices), and a session's role comes from its opening prompts or
+  `agent_role`; a `$pact-<role>` skill call is recognised only through the role file the skill text
+  names. The rollout format is not documented by OpenAI and may change; the reader skips records it
+  does not know. A record with an unexpected shape is skipped, never fatal; a missing token field
+  counts as 0.
+- Codex forks: a session forked by the user (`forked_from_id` without a sub-agent replay marker) is
+  deduplicated against the session it was forked from, but no such rollout has been seen yet, so this
+  is tested on synthetic files only.
+- Codex nested sub-agents: a sub-agent of a sub-agent looks up only its direct parent (project,
+  chantier), not the root session.
 - The chantier match uses names in the opening prompts and first tool calls; a session that never
   reads its chantier folder early is missed.

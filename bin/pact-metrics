@@ -5,11 +5,12 @@
                [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--by KEYS] [--json] [--prices FILE]
 
 Readers turn each agent's logs into one record per model call; everything after that is agent
-independent. Reader available: Claude Code (~/.claude/projects). See ~/pact/docs/metrics.md.
+independent. Readers: Claude Code (~/.claude/projects), Codex (~/.codex/sessions). See ~/pact/docs/metrics.md.
 """
 import argparse
 import collections
 import glob
+import itertools
 import json
 import os
 import re
@@ -19,6 +20,8 @@ import sys
 PRICES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "adapters", "claude-code-prices.json")
 # Claude Code keeps its logs under $CLAUDE_CONFIG_DIR (default ~/.claude); --logs replaces the list.
 CLAUDE_PROJECTS = [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")]
+# Codex keeps its rollouts under $CODEX_HOME (default ~/.codex). Only sessions/**/rollout-*.jsonl is read.
+CODEX_SESSIONS = os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "sessions")
 # First match wins, so a role named in the session's opening prompt beats one cited later.
 ROLE_RE = re.compile(r"roles/([a-z][a-z-]*)\.md|<command-name>/pact-([a-z][a-z-]*)</command-name>|/pact-([a-z][a-z-]*)\b")
 # The chantier folder a session actually reads beats the name given to the orchestrator command.
@@ -124,6 +127,147 @@ def current_claude_session():
     return os.path.basename(max(files, key=os.path.getmtime))[:-len(".jsonl")]
 
 
+# ---------------------------------------------------------------- reader: Codex
+
+# Instructions Codex injects as user messages: not the opening prompt.
+CODEX_INJECTED = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>")
+CODEX_INDEX = {}  # session id -> meta, for sub-agents looking up their parent
+
+
+def codex_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(x.get("text", "") for x in content if isinstance(x, dict) and isinstance(x.get("text"), str))
+    return ""
+
+
+def tokens(usage, field):
+    v = usage.get(field)
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def text_or_none(v):
+    return v if isinstance(v, str) and v else None
+
+
+def read_codex_rollout(path):
+    """One rollout file -> (meta, calls, usage keys). A call is one `token_count` event, counted with its
+    `last_token_usage`. A spawned sub-agent's rollout starts with a replay of its parent's history
+    (ordinals below `subagent_history_start_ordinal`): skipped."""
+    meta = {"agent": "codex", "session": None, "parent": None, "forked_from": None, "file": path,
+            "cwd": None, "branch": None, "prompts": [], "tool_inputs": []}
+    calls, keys = [], []
+    model, last_total, start = "?", None, 0
+    with open(path, errors="replace") as f:
+        for n, line in enumerate(f):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(d, dict):
+                continue
+            t, p = d.get("type"), d.get("payload")
+            if not isinstance(p, dict):
+                continue
+            try:
+                model, last_total, start = read_codex_record(meta, calls, keys, d, t, p, n, model, last_total, start)
+            except (TypeError, ValueError, AttributeError, KeyError):  # an unexpected shape: skip the record
+                continue
+    return meta, calls, keys
+
+
+def read_codex_record(meta, calls, keys, d, t, p, n, model, last_total, start):
+    """One rollout record into meta, calls and keys; returns the reader's state (model, last total, start)."""
+    ts = text_or_none(d.get("timestamp"))
+    meta["last_ts"] = ts or meta.get("last_ts", "")  # a record without a usable time takes the last one seen
+    if t == "session_meta":
+        if meta["session"] is None:  # the first one is this session; later ones are replayed
+            meta["session"] = text_or_none(p.get("id"))
+            meta["parent"] = text_or_none(p.get("parent_thread_id"))
+            meta["forked_from"] = text_or_none(p.get("forked_from_id"))
+            meta["agent_type"] = text_or_none(p.get("agent_role"))
+            meta["cwd"] = text_or_none(p.get("cwd"))
+            git = p.get("git")
+            meta["branch"] = text_or_none(git.get("branch")) if isinstance(git, dict) else None
+            s0 = p.get("subagent_history_start_ordinal")
+            start = s0 if isinstance(s0, int) else 0
+        return model, last_total, start
+    if (d.get("ordinal") if isinstance(d.get("ordinal"), int) else n) < start:
+        return model, last_total, start
+    if t == "turn_context":
+        model = text_or_none(p.get("model")) or model
+    elif t == "response_item":
+        pt = p.get("type")
+        if pt == "message" and p.get("role") == "user" and len(meta["prompts"]) < OPENING_PROMPTS:
+            text = codex_text(p.get("content"))
+            if text.strip() and not text.lstrip().startswith(CODEX_INJECTED):
+                meta["prompts"].append(text)
+        elif pt in ("function_call", "custom_tool_call") and len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
+            arg = p.get("arguments") if pt == "function_call" else p.get("input")
+            meta["tool_inputs"].append(arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False))
+    elif t == "event_msg" and p.get("type") == "token_count":
+        info = p.get("info")
+        info = info if isinstance(info, dict) else {}
+        last, total = info.get("last_token_usage"), info.get("total_token_usage")
+        # No usage, or the same event repeated (a missing total never counts as a repeat).
+        if not isinstance(last, dict) or (total is not None and total == last_total):
+            return model, last_total, start
+        last_total = total
+        cached = tokens(last, "cached_input_tokens")
+        write = tokens(last, "cache_write_input_tokens")
+        key = json.dumps([last, total], sort_keys=True, default=str)
+        calls.append({
+            "id": "%s:%d" % (meta["session"], len(calls)), "ts": meta["last_ts"],
+            "model": model,
+            "input": max(tokens(last, "input_tokens") - cached - write, 0), "cache_write_1h": 0,
+            "cache_write_5m": write, "cache_read": cached, "output": tokens(last, "output_tokens"),
+            "reasoning": tokens(last, "reasoning_output_tokens"), "fast": False, "us_only": False})
+        keys.append(key)
+    return model, last_total, start
+
+
+def codex_created(path):
+    try:
+        return created(path)
+    except OSError:  # removed since listed: read fails later and the file is skipped
+        return 0
+
+
+def codex_sessions():
+    """A forked session may copy its source's history: each token event is counted once, in the
+    session it was forked from."""
+    files = sorted(glob.glob(os.path.join(CODEX_SESSIONS, "[0-9]*", "[0-9]*", "[0-9]*", "rollout-*.jsonl")))
+    read, seen = [], {}
+    for path in sorted(files, key=lambda f: (codex_created(f), f)):
+        try:
+            meta, calls, keys = read_codex_rollout(path)
+        except OSError:
+            continue
+        if not meta["session"]:
+            continue
+        own = set(keys)
+        src = meta["forked_from"]
+        if src in seen:
+            calls = [c for c, k in zip(calls, keys) if k not in seen[src]]
+            own |= seen[src]
+        seen[meta["session"]] = own
+        CODEX_INDEX[meta["session"]] = meta
+        read.append((meta, calls))
+    return read
+
+
+def parent_meta(meta):
+    """The parent session's meta (prompts, tool calls, directory) of a sub-agent."""
+    if meta["agent"] == "codex":
+        if meta["parent"] not in CODEX_INDEX:
+            raise OSError("parent rollout not found")
+        return CODEX_INDEX[meta["parent"]]
+    pm, _ = read_claude_transcript(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(meta["file"]))),
+                                                meta["parent"] + ".jsonl"), meta["parent"])
+    return pm
+
+
 # ---------------------------------------------------------------- agent independent
 
 def classify(meta):
@@ -219,7 +363,7 @@ def main():
     ap.add_argument("--since", help="YYYY-MM-DD, inclusive")
     ap.add_argument("--until", help="YYYY-MM-DD, inclusive")
     ap.add_argument("--by", default="worktree,role", help="grouping keys among worktree, branch, role, "
-                    "chantier, model, day, session (default: worktree,role)")
+                    "chantier, model, day, session, agent (default: worktree,role)")
     ap.add_argument("--json", action="store_true", help="one JSON object per group")
     ap.add_argument("--logs", action="append", metavar="DIR",
                     help="Claude Code config folder to read (repeatable; default $CLAUDE_CONFIG_DIR or ~/.claude)")
@@ -230,7 +374,7 @@ def main():
         CLAUDE_PROJECTS = [os.path.join(os.path.expanduser(d), "projects") for d in a.logs]
 
     keys = [k.strip() for k in a.by.split(",") if k.strip()]
-    bad = [k for k in keys if k not in ("worktree", "branch", "role", "chantier", "model", "day", "session")]
+    bad = [k for k in keys if k not in ("worktree", "branch", "role", "chantier", "model", "day", "session", "agent")]
     if bad:
         die("unknown --by key: %s" % ", ".join(bad))
     with open(a.prices) as f:
@@ -245,18 +389,30 @@ def main():
     sessions_seen = set()
     unattributed = set()  # with --project: sessions in deleted directories attached to no project
     parent_project = {}  # parent session id -> its project, read once
-    for meta, calls in claude_sessions():
+    for meta, calls in itertools.chain(claude_sessions(), codex_sessions()):
         if session and meta["session"] != session and meta["parent"] != session:
             continue
         classify(meta)
+        if meta["agent"] == "codex" and meta["chantier"] is None and meta["parent"]:
+            # A Codex sub-agent gets its task as an encrypted message: it takes its parent's chantier.
+            try:
+                pm = parent_meta(meta)
+                if "chantier" not in pm:
+                    classify(pm)
+                meta["chantier"] = pm["chantier"]
+            except OSError:
+                pass
         if a.chantier and meta["chantier"] != a.chantier:
             parent_ok = False
             if meta["parent"]:
                 # A sub-agent belongs to its parent session's chantier.
-                pm, _ = read_claude_transcript(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(meta["file"]))),
-                                                            meta["parent"] + ".jsonl"), meta["parent"])
-                classify(pm)
-                parent_ok = pm["chantier"] == a.chantier
+                try:
+                    pm = parent_meta(meta)
+                    if "chantier" not in pm:  # a Codex parent may already hold an inherited chantier
+                        classify(pm)
+                    parent_ok = pm["chantier"] == a.chantier
+                except OSError:  # parent log removed: no chantier
+                    pass
             if not parent_ok:
                 continue
         if proj:
@@ -266,9 +422,7 @@ def main():
                 # A sub-agent in a deleted worktree belongs to its parent session's project.
                 if meta["parent"] not in parent_project:
                     try:
-                        pm, _ = read_claude_transcript(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-                            meta["file"]))), meta["parent"] + ".jsonl"), meta["parent"])
-                        parent_project[meta["parent"]] = session_project(pm)
+                        parent_project[meta["parent"]] = session_project(parent_meta(meta))
                     except OSError:  # parent log removed: no project
                         parent_project[meta["parent"]] = None
                 m = parent_project[meta["parent"]]
@@ -286,7 +440,7 @@ def main():
                 continue
             row = {"worktree": meta["worktree"], "branch": meta["branch"] or "?", "role": meta["role"],
                    "chantier": meta["chantier"] or "?", "model": c["model"], "day": day,
-                   "session": meta["parent"] or meta["session"]}
+                   "session": meta["parent"] or meta["session"], "agent": meta["agent"]}
             key = tuple(row[k] for k in keys)
             g = groups.setdefault(key, {"sessions": set(), "calls": 0, "output": 0, "new_input": 0,
                                         "cache_read": 0, "cost": 0.0, "first": day, "last": day})
