@@ -79,7 +79,7 @@ pact metrics --project . --by agent,role                      # Claude Code agai
 | `--project DIR` | Sessions in the repository's main checkout and its worktrees, current or deleted (see Limits) |
 | `--chantier NAME` | Sessions that read `chantiers/NAME/` early on (prompts or first tool calls), or whose `/pact-orchestrator` argument is NAME; sub-agents follow their parent |
 | `--worktree DIR` | Sessions run in DIR |
-| `--session ID\|current` | One session and its sub-agents; `current` is the latest Claude Code session of the current directory |
+| `--session ID\|current` | One session and its sub-agents; `current` is the Claude Code session running the command (`$CLAUDE_CODE_SESSION_ID`), else the newest session of the current directory, else of its main checkout |
 | `--since`, `--until` | Dates, inclusive |
 | `--by KEYS` | Grouping among `worktree`, `branch`, `role`, `chantier`, `model`, `day`, `session`, `agent` (`claude-code` or `codex`) (default `worktree,role`) |
 | `--json` | One JSON object per group |
@@ -172,7 +172,9 @@ copy older logs to a local folder if needed. Logs can hold sensitive data: keep 
   `.pact/` first moves to that repository once its worktree is removed, so totals before and after a
   worktree cleanup can differ.
 - `--session current` measures up to the last message written, so the final reply is not counted.
-  It finds Claude Code sessions only; for Codex, pass the session id (the `session_meta` id, also in
+  It finds Claude Code sessions only: the one named by `$CLAUDE_CODE_SESSION_ID` (set by Claude Code in
+  every command it runs, so it works from any directory), else the newest transcript of the current
+  directory, else (none there) of its main checkout. For Codex, pass the session id (the `session_meta` id, also in
   the rollout file name).
 - Codex: no dollar cost (no Codex prices), and a session's role comes from its opening prompts or
   `agent_role`; a `$pact-<role>` skill call is recognised only through the role file the skill text

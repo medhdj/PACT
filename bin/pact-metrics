@@ -119,12 +119,20 @@ def claude_sessions():
 
 
 def current_claude_session():
-    """The most recently written transcript of the current directory's Claude Code project."""
-    name = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
-    files = [f for d in CLAUDE_PROJECTS for f in glob.glob(os.path.join(d, name, "*.jsonl"))]
-    if not files:
-        die("no Claude Code session found for %s" % os.getcwd())
-    return os.path.basename(max(files, key=os.path.getmtime))[:-len(".jsonl")]
+    """$CLAUDE_CODE_SESSION_ID when its transcript exists; otherwise the most recently written transcript
+    of the current directory's Claude Code project, else of its main checkout's."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if re.fullmatch(r"[A-Za-z0-9-]+", sid) and any(glob.glob(os.path.join(d, "*", sid + ".jsonl"))
+                                                    for d in CLAUDE_PROJECTS):
+        return sid
+    for path in (os.getcwd(), main_checkout(os.getcwd())):
+        if not path:
+            continue
+        name = re.sub(r"[^A-Za-z0-9]", "-", path)
+        files = [f for d in CLAUDE_PROJECTS for f in glob.glob(os.path.join(d, name, "*.jsonl"))]
+        if files:
+            return os.path.basename(max(files, key=os.path.getmtime))[:-len(".jsonl")]
+    die("no Claude Code session found for %s" % os.getcwd())
 
 
 # ---------------------------------------------------------------- reader: Codex
