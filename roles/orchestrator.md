@@ -61,4 +61,6 @@ One session lasts at most a day: past that, or after a compaction, run the hando
 (`/pact-handoff`), then boot a fresh orchestrator from STATE.md. A long session pays for its whole
 history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
+A lasting project rule the human states (not specific to this chantier) is proposed right away for the PROFILE
+or `knowledge/`, not kept in STATE.md until the retro.
 After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers.

@@ -129,7 +129,8 @@ sent. The PROFILE lists each project's tools and exceptions. Grant agents the na
 
 ## 6. Knowledge lifecycle
 
-1. **Capture** during work: STATE.md (current truth), failures included.
+1. **Capture** during work: STATE.md (current truth), failures included; a lasting project rule the human
+   states goes to the PROFILE or `knowledge/` right away (proposed, human approves).
 2. **Distill** at the end of a chantier: RETRO.md lists candidate knowledge; the human approves what
    enters `knowledge/` (decisions, pitfalls, conventions, module notes). Not a copy of STATE.md.
 3. **Garden** periodically: a lead session checks `knowledge/` against the code, removes stale

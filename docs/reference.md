@@ -42,7 +42,7 @@
 | `roles/<role>.md` | Method maintainer | The agent playing the role | Step-by-step playbook |
 | `adapters/<tool>.md` | Method maintainer | The orchestrator | How to drive one orchestration tool (see `adapters/README.md`) |
 | `PROFILE.md` | Human (agent drafts) | Every agent on the project | Stack, proof commands, module map, hot files, risk zones, conventions, git rules |
-| `knowledge/*.md` | Human approves; lead and retros propose | Agents as needed | Durable decisions, pitfalls, review rules |
+| `knowledge/*.md` | Human approves; orchestrators (during work), lead and retros propose | Agents as needed | Durable decisions, pitfalls, review rules |
 | `STATE.md` | Orchestrator / handoff | Orchestrator, lead, human | Current truth of a chantier |
 | `TASKS.md` | Orchestrator | Orchestrator, human | Task specs, dependencies, waves, status |
 | `HANDOFF.md` | Study / handoff | Executor of the chantier | Everything needed to execute without the study conversation |
@@ -59,7 +59,7 @@
 | Module map | Modules and responsibilities (or a link to `knowledge/`) |
 | Hot files | Paths never edited by two tasks in parallel |
 | Risk zones | Paths requiring line-by-line human review |
-| Conventions | Architecture, naming, testing style |
+| Conventions | Architecture, naming, testing style, languages |
 | Environment & parallelism | New worktree setup (command, or "none"); max parallel workers; shared resources (ports, DB, emulator) |
 | Git rules for agents | Base branch, branch naming, never push, agent commits (`human approval` or `guarded`), commit message regex, forbidden trailers, whether `.pact/` is committed, files agents never commit, paths whose commits need a human, secret files never read. Globs in backticks: the commit guard and `pact permissions` read them |
 | Tooling | Orchestration tool, ticketing, review rules location |

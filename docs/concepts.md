@@ -130,7 +130,8 @@ outcome. The project profile lists the risk zones.
 
 ## Knowledge lifecycle
 
-1. **Capture** while working: `STATE.md` holds the current truth, failures included.
+1. **Capture** while working: `STATE.md` holds the current truth, failures included; a lasting project
+   rule the human states goes to the PROFILE or `knowledge/` right away (proposed, human approves).
 2. **Distill** at the end of a chantier: `RETRO.md` lists *candidate* knowledge; the human approves
    what enters `knowledge/`. It is a selection, not a copy of the state file.
 3. **Garden** from time to time: a lead session checks `knowledge/` against the code, removes stale

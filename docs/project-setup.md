@@ -58,7 +58,7 @@ Fill .pact/PROFILE.md (in the main checkout) for this repository.
   the most frequently changed files across unrelated commits.
 - Risk zones: auth, payment, personal data, security, CI/release, data migrations, and anything
   this codebase treats as critical.
-- Conventions: architecture pattern, naming, testing style, anything a newcomer gets wrong.
+- Conventions: architecture pattern, naming, testing style, anything a newcomer gets wrong; the languages used (conversation, PACT files, tickets, code).
 - Git rules: base branch, branch naming, whether .pact/ is committed or local, the commit
   message format as a regex (from the project's conventions and git history), files agents never
   commit, risk-zone and hot-file paths as globs, secret files agents must never read.

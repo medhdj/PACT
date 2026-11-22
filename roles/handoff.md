@@ -13,7 +13,11 @@ Your memory is incomplete: verify against sources, never invent.
      with WHY, done/in progress/remaining with commit hashes, proof commands verified by running them,
      risks, failures, open questions, "Last updated").
    - An **Unwritten knowledge** section: what exists only in this conversation (human preferences,
-     constraints, rejections), each item marked verified / unverified.
+     constraints, rejections), each item marked verified / unverified. Lasting project rules are proposed for the PROFILE or
+     `knowledge/`, not kept only in STATE.md.
    - Optionally `TASKS.md`: a draft of remaining tasks (not a final plan).
 3. List contradictions between your memory and the sources.
 4. Stop. No code, no commit. The human reviews the files, then closes this session.
+   The fresh session starts with `/pact-<role> <chantier or ticket>` alone (in tools without slash commands, the
+   role file): anything a restart prompt would need belongs in STATE.md or the task's folder, and lasting project
+   rules in the PROFILE or `knowledge/`.

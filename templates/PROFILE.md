@@ -29,6 +29,7 @@ last-updated: <YYYY-MM-DD>
 
 ## Conventions
 <architecture pattern, naming, DI, navigation, testing style; links to knowledge/>
+- Languages: <conversation with the human>; <PACT files (.pact/)>; <tickets and wiki>; <code, comments, commits, PRs>
 
 ## Environment & parallelism
 - New worktree setup: <"none: a fresh worktree builds as is" | exact command/script, idempotent>
