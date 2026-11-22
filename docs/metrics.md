@@ -152,6 +152,33 @@ Models missing from the table are listed as "not priced", with their tokens stil
 table has no Codex model yet: Codex calls show tokens and a cost of 0. Fast mode cache prices are scaled from
 the fast input price (an approximation).
 
+### Session reminder
+
+The orchestrator role says a session lasts at most a day; nothing made a long one visible. `pact install`
+adds a turn-end hook (`Stop`, Claude Code and Codex) that prints one line once the current session is
+past either limit:
+
+```
+PACT: session 8d 8h / $258.96 — run /pact-handoff and start a fresh session
+```
+
+- Limits: 48 hours or $100 by default. A PROFILE may change them with two optional lines,
+  `- Session reminder after (hours): <n>` and `- Session reminder after (USD): <n>`.
+- Silent below the limits and on any error; it never blocks the turn. `pact doctor` shows whether it is installed.
+- The session is the one `--session current` resolves (the hook passes its session id), with its
+  sub-agents. Age runs from its first to its last record; cost uses the same reader and price table as
+  `pact metrics`. A resumed session's copied history counts in it (it is in its context).
+- It reads only what was written since its last run: running totals per transcript are cached in
+  `$XDG_CACHE_HOME/pact/sessions/` (default `~/.cache/pact/sessions/`; folder 0700, files 0600), keyed by
+  the file, the offset read and the price table, and saved every 8 MB, so a run cut off by the hook
+  timeout still progresses. The cache holds totals, never log text: transcript path, offset, first and
+  last times, cost, Claude Code message ids (a streamed response is written several times; the last
+  counts) and the Codex reader's state (session id, model, previous token totals). Once a day, entries
+  whose transcript is gone or untouched for 30 days are dropped, with temporary files older than a day. Deleting the folder is safe. The logs
+  are only read.
+- Codex: the same hook, with the rollout Codex passes; age only (Codex calls have no price yet), and
+  the session's own rollout, not its sub-agents. Like the guard, it runs once trusted (`/hooks`).
+
 ### Keep the logs
 
 Claude Code deletes session logs after `cleanupPeriodDays` (30 days by default). Set it in

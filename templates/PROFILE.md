@@ -36,6 +36,8 @@ last-updated: <YYYY-MM-DD>
   (machine-specific settings belong in user-level config, e.g. ~/.gradle/, not in the repo)
 - Max parallel workers on this machine: 2
 - Shared resources to plan (ports, local DB, emulator, daemons):
+- Session reminder after (hours): 48   (optional; past it, a turn-end hook suggests /pact-handoff)
+- Session reminder after (USD): 100    (optional; same, on the session's cost)
 
 ## Git rules for agents
 - Base branch: <develop | main>

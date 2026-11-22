@@ -2,6 +2,7 @@
 """PACT x Claude Code: commit guard hooks and permission settings.
 
   pact-claude guard-pre | guard-post       hook entry points (hook JSON on stdin)
+  pact-claude session-reminder             turn-end hook: one line when the session is too old or costly
   pact-claude user-settings [--yes] [--remove]
   pact-claude project-settings [--yes]
   pact-claude doctor
@@ -10,6 +11,8 @@ The guard reads the project's PROFILE ("Git rules for agents"). It never prints 
 """
 import difflib
 import fnmatch
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -126,6 +129,8 @@ class Profile:
         self.never = self._items(text, "Never committed by agents:")
         self.human = self._items(text, "Commit needs a human")
         self.secrets = self._items(text, "Secret files (never read):")
+        self.reminder_hours = self._number(text, "Session reminder after (hours):")
+        self.reminder_cost = self._number(text, "Session reminder after (USD):")
 
     @staticmethod
     def _block(text, label):
@@ -144,6 +149,10 @@ class Profile:
     def _value(self, text, label):
         block = self._block(text, label)
         return block.split(":", 1)[1].strip() if block and ":" in block else None
+
+    def _number(self, text, label):
+        m = re.match(r"\$?\s*(\d+(?:\.\d+)?)", self._value(text, label) or "")
+        return float(m.group(1)) if m else None
 
     def _items(self, text, label):
         block = self._block(text, label)
@@ -499,6 +508,53 @@ def guard_post():
                           "them, commit again. Never push."}))
 
 
+# ---------------------------------------------------------------- session reminder
+
+# A session past either limit should hand off (roles/handoff.md). A PROFILE may set its own limits.
+REMINDER_HOURS, REMINDER_COST = 48, 100
+
+
+def load_metrics():
+    path = os.path.join(PACT_HOME, "bin", "pact-metrics")
+    loader = importlib.machinery.SourceFileLoader("pact_metrics", path)
+    spec = importlib.util.spec_from_loader("pact_metrics", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def fmt_age(seconds):
+    h = int(seconds // 3600)
+    return "%dd %dh" % (h // 24, h % 24) if h >= 24 else "%dh" % h
+
+
+def session_reminder():
+    """Turn-end hook: one line to the human when this session is older or costlier than the limits.
+    Silent below them, and on any error. Never blocks."""
+    try:
+        inp = read_hook_input()
+        m = load_metrics()
+        stderr, sys.stderr = sys.stderr, open(os.devnull, "w")  # "no session found" is not for the human
+        try:
+            files = (m.codex_session_files(inp.get("session_id"), inp.get("transcript_path")) if AGENT == "codex"
+                     else m.claude_session_files(inp.get("session_id")))
+        finally:
+            sys.stderr.close()
+            sys.stderr = stderr
+        if not files:
+            return
+        age, cost = m.session_usage(files, "codex" if AGENT == "codex" else "claude")
+        prof = load_profile(inp.get("cwd") or os.getcwd())
+        hours = prof.reminder_hours if prof and prof.reminder_hours is not None else REMINDER_HOURS
+        limit = prof.reminder_cost if prof and prof.reminder_cost is not None else REMINDER_COST
+        if age > hours * 3600 or cost > limit:
+            handoff = "$pact-handoff" if AGENT == "codex" else "/pact-handoff"
+            print(json.dumps({"systemMessage": "PACT: session %s / $%.2f — run %s and start a fresh session"
+                                               % (fmt_age(age), cost, handoff)}, ensure_ascii=False))
+    except (Exception, SystemExit):
+        pass
+
+
 # ---------------------------------------------------------------- settings
 
 def load_json(path):
@@ -548,7 +604,8 @@ def write_with_diff(path, old, new, yes):
 
 
 def is_pact_hook(entry):
-    return any("pact-claude guard-" in (h.get("command") or "") for h in entry.get("hooks", []))
+    return any(re.search(r"pact-claude (guard-|session-reminder)", h.get("command") or "")
+               for h in entry.get("hooks", []))
 
 
 def user_settings(yes, remove):
@@ -589,6 +646,13 @@ def user_settings(yes, remove):
             hooks[event] = lst
         else:
             hooks.pop(event, None)
+    lst = [e for e in hooks.get("Stop", []) if not is_pact_hook(e)]
+    if not remove:
+        lst.append({"hooks": [{"type": "command", "command": "%s session-reminder" % SELF, "timeout": 10}]})
+    if lst:
+        hooks["Stop"] = lst
+    else:
+        hooks.pop("Stop", None)
     for key in ("permissions", "autoMode", "hooks"):
         if not s.get(key):
             s.pop(key, None)
@@ -642,6 +706,8 @@ def doctor():
     hooks = s.get("hooks", {})
     ok = all(any(is_pact_hook(e) for e in hooks.get(ev, [])) for ev in ("PreToolUse", "PostToolUse"))
     print("  commit guard hooks: %s" % ("ok" if ok else "missing (run: pact install --claude)"))
+    ok = any(is_pact_hook(e) for e in hooks.get("Stop", []))
+    print("  session reminder hook (Stop): %s" % ("ok" if ok else "missing (run: pact install --claude)"))
     env = (s.get("autoMode") or {}).get("environment")
     print("  auto mode trusted environment: %s" % ("configured" if env else
           "defaults only (run /auto-mode-setup; see ~/pact/docs/permissions.md)"))
@@ -674,6 +740,8 @@ def main():
         guard_pre()
     elif cmd == "guard-post":
         guard_post()
+    elif cmd == "session-reminder":
+        session_reminder()
     elif cmd == "user-settings":
         user_settings(yes, "--remove" in args)
     elif cmd == "project-settings":

@@ -63,4 +63,4 @@ history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
 A lasting project rule the human states (not specific to this chantier) is proposed right away for the PROFILE
 or `knowledge/`, not kept in STATE.md until the retro.
-After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers.
+After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers; and the session cost so far (`pact metrics --session current`).

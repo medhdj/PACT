@@ -20,6 +20,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | 7 | Verification runs in fresh, lean contexts | Agents `pact-conformity` (lighter model) and `pact-reviewer`, limited tools | Agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.codex/agents/`, unneeded features off |
 | 8 | Few permission prompts, limits kept | Auto mode; `.pact/` as a working directory (`pact permissions`) | Workspace sandbox (no prompt inside the worktree), with network on, local (adb, emulators, local servers) and remote (dependencies), as with Claude Code |
 | 9 | Cost is measurable per task | `pact metrics` reads the logs | `pact metrics` reads the rollouts (`~/.codex/sessions`): tokens per task, role and sub-agent; no dollar cost yet (see below) |
+| 10 | A session too old or too costly is visible (`docs/metrics.md`, session reminder) | `Stop` hook: one line past 48 h or $100 (PROFILE may change them), sub-agents included | Same `Stop` hook (trusted like the others); age only, as Codex calls have no price, and the session's own rollout only (sub-agents not included) |
 
 ## Where a promise is weaker, and why
 
@@ -31,6 +32,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | Codex | MCP servers added after `pact install --codex` | Their write tools follow Codex's default | Re-run `pact install --codex`; `pact doctor` lists servers without the setting |
 | Codex | No equivalent of Claude Code's auto mode classifier (soft rules in plain language) | With network on, CLI or API writes to a shared tool are not judged by a second model | Workspace sandbox and approvals; CORE rule 7 |
 | Codex | A sub-agent inherits the parent's whole conversation unless spawned with `fork_turns: "none"` | A verifier spawned the default way is not fresh (7) | The verification procedure and the agents' description ask for `fork_turns: "none"` |
+| Codex | Session reminder (10) | Fires on age only (cost is 0 without Codex prices), counts the session's own rollout, not its sub-agents, and runs only once trusted | Age still catches the long sessions; a Codex price block in the price table would add the cost |
 | Codex | Cost | 9 counts tokens but not dollars: the price table has no Codex model, so Codex calls are listed as not priced (cost 0) | Read the tokens; a Codex price block in the price table would close it |
 | Both | Hooks see shell commands, not what a script does inside | A push hidden in a script or an alias is not seen | Deny and exec rules, the classifier (Claude Code), your review before pushing |
 

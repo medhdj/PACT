@@ -1,6 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """PACT x Codex: the same guarantees as the Claude Code adapter, with Codex's own mechanisms.
   pact-codex guard-pre | guard-post       hook entry points (hook JSON on stdin)
+  pact-codex session-reminder             turn-end hook: one line when the session is too old or costly
   pact-codex user-settings [--yes] [--remove]
   pact-codex doctor
 The guard logic is shared with bin/pact-claude (loaded from it). It never prints secret values.
@@ -75,6 +76,10 @@ def guard_post():
     pc.guard_post()
 
 
+def session_reminder():
+    pc.session_reminder()
+
+
 # ---------------------------------------------------------------- files
 
 def read_text(path):
@@ -114,7 +119,8 @@ def confirm_and_write(path, old, new, yes):
 
 
 def is_pact_hook(entry):
-    return any("pact-codex guard-" in (h.get("command") or "") for h in entry.get("hooks", []))
+    return any(re.search(r"pact-codex (guard-|session-reminder)", h.get("command") or "")
+               for h in entry.get("hooks", []))
 
 
 def hooks_settings(remove):
@@ -130,6 +136,13 @@ def hooks_settings(remove):
             hooks[event] = lst
         else:
             hooks.pop(event, None)
+    lst = [e for e in hooks.get("Stop", []) if not is_pact_hook(e)]
+    if not remove:
+        lst.append({"hooks": [{"type": "command", "command": "%s session-reminder" % SELF, "timeout": 10}]})
+    if lst:
+        hooks["Stop"] = lst
+    else:
+        hooks.pop("Stop", None)
     if not hooks:
         s.pop("hooks", None)
     return old, s
@@ -228,7 +241,7 @@ def user_settings(yes, remove):
     for w in warnings:
         print("Warning: " + w)
     if not remove:
-        print("Codex: open Codex once, run /hooks and trust the two PACT hooks (Codex skips untrusted hooks).")
+        print("Codex: open Codex once, run /hooks and trust the three PACT hooks (Codex skips untrusted hooks).")
 
 
 # ---------------------------------------------------------------- doctor
@@ -244,7 +257,7 @@ def hook_index(event):
 def doctor():
     print("Codex settings (%s):" % CODEX_HOME)
     cfg = read_text(CONFIG)
-    for event, key in (("PreToolUse", "pre_tool_use"), ("PostToolUse", "post_tool_use")):
+    for event, key in (("PreToolUse", "pre_tool_use"), ("PostToolUse", "post_tool_use"), ("Stop", "stop")):
         i = hook_index(event)
         if i is None:
             print("  PACT %s hook: missing (run: pact install --codex)" % event)
@@ -280,6 +293,8 @@ def main():
         guard_pre()
     elif cmd == "guard-post":
         guard_post()
+    elif cmd == "session-reminder":
+        session_reminder()
     elif cmd == "user-settings":
         user_settings("--yes" in args, "--remove" in args)
     elif cmd == "doctor":

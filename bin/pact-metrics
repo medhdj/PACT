@@ -8,14 +8,17 @@ Readers turn each agent's logs into one record per model call; everything after 
 independent. Readers: Claude Code (~/.claude/projects), Codex (~/.codex/sessions). See ~/pact/docs/metrics.md.
 """
 import argparse
+import calendar
 import collections
 import glob
+import hashlib
 import itertools
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 PRICES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "adapters", "claude-code-prices.json")
 # Claude Code keeps its logs under $CLAUDE_CONFIG_DIR (default ~/.claude); --logs replaces the list.
@@ -77,18 +80,25 @@ def read_claude_transcript(path, session, parent=None):
                 for block in msg.get("content") or []:
                     if isinstance(block, dict) and block.get("type") == "tool_use":
                         meta["tool_inputs"].append(json.dumps(block.get("input"), ensure_ascii=False))
-            if t == "assistant" and msg.get("usage") and msg.get("id"):
-                u = msg["usage"]
-                cc = u.get("cache_creation") or {}
-                write_1h = cc.get("ephemeral_1h_input_tokens", 0)
-                write_total = u.get("cache_creation_input_tokens", 0)
-                calls[msg["id"]] = {
-                    "id": msg["id"], "ts": d.get("timestamp", ""), "model": msg.get("model", "?"),
-                    "input": u.get("input_tokens", 0), "cache_write_1h": write_1h,
-                    "cache_write_5m": max(write_total - write_1h, 0),
-                    "cache_read": u.get("cache_read_input_tokens", 0), "output": u.get("output_tokens", 0),
-                    "fast": u.get("speed") == "fast", "us_only": u.get("inference_geo") == "us"}
+            call = claude_call(d, t, msg)
+            if call:
+                calls[call["id"]] = call
     return meta, [c for c in calls.values() if c["model"] != "<synthetic>"]
+
+
+def claude_call(d, t, msg):
+    """The model call recorded by one transcript line, or None."""
+    if t != "assistant" or not msg.get("usage") or not msg.get("id"):
+        return None
+    u = msg["usage"]
+    cc = u.get("cache_creation") or {}
+    write_1h = cc.get("ephemeral_1h_input_tokens", 0)
+    write_total = u.get("cache_creation_input_tokens", 0)
+    return {"id": msg["id"], "ts": d.get("timestamp", ""), "model": msg.get("model", "?"),
+            "input": u.get("input_tokens", 0), "cache_write_1h": write_1h,
+            "cache_write_5m": max(write_total - write_1h, 0),
+            "cache_read": u.get("cache_read_input_tokens", 0), "output": u.get("output_tokens", 0),
+            "fast": u.get("speed") == "fast", "us_only": u.get("inference_geo") == "us"}
 
 
 def created(path):
@@ -360,6 +370,205 @@ def price_call(c, prices):
 
 def fmt_tokens(n):
     return "%.1fM" % (n / 1e6) if n >= 1e6 else "%dk" % round(n / 1e3) if n >= 1e3 else str(n)
+
+
+# ---------------------------------------------------------------- one session, read incrementally
+
+# Running totals per transcript, so a turn-end hook re-reads only what was written since its last run.
+# PACT's own cache: the logs themselves are only read.
+CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "pact", "sessions")
+
+
+def iso_seconds(ts):
+    """Seconds since the epoch of an ISO time such as 2026-11-06T10:31:46.974Z (UTC), or None."""
+    try:
+        return float(calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")))
+    except (TypeError, ValueError):
+        return None
+
+
+def load_prices(path=PRICES):
+    with open(path) as f:
+        return json.load(f)["models"]
+
+
+CHUNK = 8 << 20  # bytes read between two cache saves: a run cut off by the hook timeout still progresses
+PRUNE_DAYS = 30
+
+
+def save_cache(cache, state):
+    """Write the cache privately (folder 0700, file 0600); without a cache the next run reads again."""
+    try:
+        for d in (os.path.dirname(CACHE_DIR), CACHE_DIR):
+            os.makedirs(d, mode=0o700, exist_ok=True)
+            if os.stat(d).st_mode & 0o777 != 0o700:
+                os.chmod(d, 0o700)
+        tmp = "%s.%d.tmp" % (cache, os.getpid())
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(tmp, cache)
+    except OSError:
+        pass
+
+
+def prune_cache():
+    """At most once a day: drop the cache of transcripts that are gone or untouched for PRUNE_DAYS, and
+    temporary files left by an interrupted write. The stamp is written first, so a pass that fails is
+    not retried before the next day; an entry that cannot be read is skipped."""
+    stamp = os.path.join(CACHE_DIR, ".pruned")
+    now = time.time()
+    try:
+        if now - os.stat(stamp).st_mtime < 86400:
+            return
+    except OSError:
+        pass
+    try:
+        names = os.listdir(CACHE_DIR)
+        os.close(os.open(stamp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
+        os.utime(stamp)
+    except OSError:
+        return
+    for name in names:
+        cache = os.path.join(CACHE_DIR, name)
+        try:
+            if not os.path.isfile(cache) or os.path.islink(cache):
+                continue
+            age = now - os.stat(cache).st_mtime
+            if name.endswith(".tmp"):
+                if age > 86400:
+                    os.remove(cache)
+                continue
+            if not name.endswith(".json"):
+                continue
+            with open(cache, encoding="utf-8", errors="replace") as f:
+                m = re.match(r'\{"path": ("(?:[^"\\]|\\.)*")', f.read(4096))  # "path" is written first
+            path = json.loads(m.group(1)) if m else None
+            if not path or not os.path.exists(path) or age > PRUNE_DAYS * 86400:
+                os.remove(cache)
+        except (OSError, ValueError):
+            continue
+
+
+def scan(path, kind, prices, prices_key):
+    """Totals of one transcript {first, last, cost}, updated from the bytes written since the last run.
+    The cache is keyed by the file (inode), the offset read so far and the price table; any mismatch,
+    or a file that shrank, starts over from the beginning.
+    The cache holds running totals only, never log text: the transcript path (the key), offset and line
+    count, first and last timestamps, the cost, and for Claude Code the message ids with their cost (a
+    response is written several times while streaming: the last write counts, as in `pact metrics`);
+    for Codex the reader's state (session id, model name, previous token totals to drop a repeated
+    event, replay start)."""
+    cache = os.path.join(CACHE_DIR, hashlib.sha1(path.encode("utf-8", "replace")).hexdigest() + ".json")
+    st = os.stat(path)
+    try:
+        with open(cache, encoding="utf-8") as f:
+            state = json.load(f)
+        if (state.get("path"), state.get("inode"), state.get("prices")) != (path, st.st_ino, prices_key) \
+                or not 0 <= state.get("offset", -1) <= st.st_size:
+            state = None
+    except (OSError, ValueError, AttributeError):
+        state = None
+    if state is None:
+        state = {"path": path, "inode": st.st_ino, "prices": prices_key, "offset": 0, "lines": 0,
+                 "first": None, "last": None, "cost": 0.0, "calls": {},
+                 "codex": {"session": None, "model": "?", "last_total": None, "start": 0}}
+    if state["offset"] == st.st_size:
+        return state
+    c = state["codex"]
+    with open(path, "rb") as f:
+        while True:
+            f.seek(state["offset"])  # the partial line after the last newline is read again
+            data = f.read(CHUNK)
+            while data and not data.endswith(b"\n"):  # finish the last line, unless it is being written
+                more = f.read(1 << 20)
+                data += more
+                if not more or b"\n" in more:
+                    break
+            end = data.rfind(b"\n") + 1  # complete lines only: a line being written is read next time
+            if not end:
+                break
+            for raw in data[:end].splitlines():
+                n = state["lines"]
+                state["lines"] += 1
+                try:
+                    d = json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                ts = d.get("timestamp")
+                if isinstance(ts, str) and ts:
+                    state["first"] = state["first"] or ts
+                    state["last"] = ts
+                if kind == "claude":
+                    msg = d.get("message") if isinstance(d.get("message"), dict) else {}
+                    call = claude_call(d, d.get("type"), msg)
+                    if call and call["model"] != "<synthetic>":
+                        state["calls"][call["id"]] = price_call(call, prices) or 0.0  # one per id: the last write
+                    continue
+                p = d.get("payload")
+                if not isinstance(p, dict):
+                    continue
+                # The reader's meta for this record only: prompts and tool inputs are full, so it keeps none.
+                meta = {"agent": "codex", "session": c["session"], "parent": None, "forked_from": None,
+                        "file": path, "cwd": None, "branch": None, "last_ts": "",
+                        "prompts": [None] * OPENING_PROMPTS, "tool_inputs": [None] * OPENING_TOOL_CALLS}
+                calls = []
+                try:
+                    c["model"], c["last_total"], c["start"] = read_codex_record(
+                        meta, calls, [], d, d.get("type"), p, n, c["model"], c["last_total"], c["start"])
+                except (TypeError, ValueError, AttributeError, KeyError):
+                    continue
+                c["session"] = meta["session"]
+                state["cost"] += sum(price_call(x, prices) or 0.0 for x in calls)
+            state["offset"] += end
+            save_cache(cache, state)
+            if state["offset"] >= st.st_size:
+                break
+    return state
+
+
+def session_usage(files, kind, prices_path=PRICES):
+    """(age in seconds, cost in USD) of a session: its transcript files, sub-agents included.
+    Age runs from the first to the last record written."""
+    st = os.stat(prices_path)
+    prices, key = load_prices(prices_path), "%s:%d:%d" % (prices_path, st.st_size, int(st.st_mtime))
+    prune_cache()
+    firsts, lasts, cost, calls = [], [], 0.0, {}
+    for path in files:
+        s = scan(path, kind, prices, key)
+        firsts += [s["first"]] if s["first"] else []
+        lasts += [s["last"]] if s["last"] else []
+        cost += s["cost"]
+        calls.update(s["calls"])
+    cost += sum(calls.values())
+    start, end = iso_seconds(min(firsts)) if firsts else None, iso_seconds(max(lasts)) if lasts else None
+    return (end - start if start is not None and end is not None else 0.0), cost
+
+
+def claude_session_files(sid):
+    """The transcript of the session `--session current` resolves (sid preferred), and its sub-agents'."""
+    if sid and re.fullmatch(r"[A-Za-z0-9-]+", sid):
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid
+    sid = current_claude_session()
+    files = []
+    for path in sorted(p for d in CLAUDE_PROJECTS for p in glob.glob(os.path.join(d, "*", sid + ".jsonl"))):
+        files.append(path)
+        files += sorted(glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")))
+    return files
+
+
+def codex_session_files(sid, transcript=None):
+    """The session's rollout: the hook's transcript path when it is a rollout under $CODEX_HOME/sessions,
+    else the rollout named by the session id. Sub-agents have rollouts of their own: not included."""
+    root = os.path.realpath(CODEX_SESSIONS)
+    if transcript and os.path.basename(transcript).startswith("rollout-") \
+            and os.path.realpath(transcript).startswith(root + os.sep) and os.path.isfile(transcript):
+        return [os.path.realpath(transcript)]
+    if sid and re.fullmatch(r"[A-Za-z0-9-]+", sid):
+        return sorted(glob.glob(os.path.join(CODEX_SESSIONS, "[0-9]*", "[0-9]*", "[0-9]*", "rollout-*%s.jsonl" % sid)))
+    return []
 
 
 def main():
