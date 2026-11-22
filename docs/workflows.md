@@ -107,6 +107,8 @@ spans several modules, touches hot files or a risk zone, or splits into several 
 6. It reports changes, evidence, deviations, review outcome and risk level, then waits for you.
 7. You read according to risk, commit, push and open the pull request. Delete the worktree after
    the merge.
+8. Review comments later: a fresh `/pact-feature <ticket>` session resumes from SPEC.md (see the
+   role).
 
 If the ticket needs an investigation first, run a [study](#study) and pass its `HANDOFF.md` to
 `/pact-feature`.

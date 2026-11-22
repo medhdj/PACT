@@ -3,6 +3,9 @@
 For a feature ticket small enough to be **one task**. Larger work is a chantier (orchestrator).
 
 ## Do
+If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under review, go to
+*After the pull request* instead.
+
 1. Read `~/pact/CORE.md` and the project PROFILE. Read the ticket with its comments, remote
    links, linked tickets and parent epic, the functional spec or study it points to (search the wiki
    if none is linked), any linked PR, and `HANDOFF.md` if any; then the code it touches.
@@ -31,6 +34,19 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
    the human gate.
 8. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
    to `.pact/tickets/<ticket>/SPEC.md` (`~/pact/docs/metrics.md`).
+
+## After the pull request: review comments
+Reviewers commented on the pull request (or merge request, patch), maybe after the first session
+ended. Resume from files, not memory:
+1. Read `.pact/tickets/<ticket>/` (SPEC.md, conformity.md, review.md). Fetch, and work in the
+   branch's worktree (recreate it if it was removed) from the change's current head (reviewers
+   may have pushed commits); record that head in SPEC.md as the base for re-verification.
+2. Read every review comment. In SPEC.md, add a **Review feedback** section: one line per comment
+   (its link, not its author), your verdict (fix, answer with the reason, or out of scope) and, for
+   a fix, the proof the claim holds. Wait for human approval; a comment that grows the scope
+   re-opens the spec.
+3. Fix the approved items; commit only as CORE rule 7 and the PROFILE allow. Then run Do steps 5–8 (bugfix: its steps 4–7) on the diff from that base only.
+4. Draft each reply in SPEC.md exactly as it would be posted; posting it is a shared-tool write (CORE rule 7).
 
 ## Don't
 - Don't grow the scope beyond the approved mini-spec; if it must grow, stop and re-approve.

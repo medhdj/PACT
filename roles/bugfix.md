@@ -1,6 +1,9 @@
 # Role: Bugfix (one bug, one worktree, one session)
 
 ## Do
+If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, go to
+*After the pull request* in `feature.md` instead.
+
 1. Read `~/pact/CORE.md` and the project PROFILE.
 2. Understand the bug (ticket with its comments, remote links and linked tickets, logs, steps).
    Find the root cause, not just the symptom.
