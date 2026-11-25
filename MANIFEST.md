@@ -1,7 +1,10 @@
 # PACT — Manifest
 
-**Plan → Act → Check → Trace.** A method for building software with AI agents that is independent of
+**Plan → Act → Check → Trace.** A framework for building software with AI agents, independent of
 the agent (Claude Code, Codex, Cursor, …), the orchestration tool (Orca or none) and the project.
+It has two parts: the **method** (this page, `CORE.md` and the roles: what must happen) and the
+**tooling** that enforces it where an agent allows (`bin/`: install, permissions, commit guard,
+cost measurement).
 
 ## 1. Why
 

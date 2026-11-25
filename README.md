@@ -1,7 +1,8 @@
 # PACT
 
-**Plan → Act → Check → Trace** — a method for building software with AI coding agents, independent
-of the agent, the orchestration tool and the project.
+**Plan → Act → Check → Trace** — a framework for building software with AI coding agents: a method
+(rules, roles, templates) and the tooling that enforces it, independent of the agent, the
+orchestration tool and the project.
 
 **Documentation: [docs/README.md](docs/README.md)** — start there.
 
@@ -9,16 +10,25 @@ of the agent, the orchestration tool and the project.
 CORE.md        always-on rules, loaded by every agent (short)
 MANIFEST.md    the full method on one page
 roles/         playbooks: study, orchestrator, dev, conformity, reviewer, feature, bugfix, lead, handoff
+               (and two procedures: verification, reviewer-external)
 adapters/      orchestration tools: orca, manual (contract in adapters/README.md)
 templates/     PROFILE, STATE, HANDOFF, TASKS, RETRO, knowledge/*
 docs/          documentation
-bin/           helper CLI (pact) and Claude Code commit guard (pact-claude)
+bin/           pact (CLI), pact-claude and pact-codex (agent settings, commit guard), pact-metrics (cost)
 ```
 
 Project-specific files (profile, knowledge, chantiers) live in each project, in a `.pact/` folder.
-PACT never changes a project's git configuration.
+A *chantier* is a body of work larger than one task (an epic, a migration); see the
+[glossary](docs/README.md#glossary). PACT never changes a project's git configuration.
+
+With Claude Code and Codex, the tooling enforces what the rules say: agents never push or merge,
+never read secret files, commit only within the profile's rules, and wait for your approval before
+writing to a shared tool. [What PACT promises](docs/promises.md) lists how each agent keeps these
+promises and where a promise is weaker.
 
 ## Quick start
+
+Requirements: macOS or Linux, `bash`, `git`, `python3`, and Claude Code and/or Codex.
 
 ```bash
 git clone <your PACT repository URL> ~/pact
@@ -31,9 +41,9 @@ pact permissions             # Claude Code: .pact/ writable without prompts, sec
 pact doctor
 ```
 
-## Daily use (Claude Code)
+## Daily use
 
-| Situation | Command |
+| Situation | Claude Code (Codex: `$pact-<role>`) |
 |---|---|
 | Study a topic | `/pact-study <topic>` |
 | Run a chantier | `/pact-orchestrator <chantier>` |

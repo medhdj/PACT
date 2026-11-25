@@ -1,13 +1,13 @@
 # PACT documentation
 
-**PACT — Plan → Act → Check → Trace** is a working method for building software with AI coding
-agents (Claude Code, Codex, Cursor, …). It defines who does what, how work is verified, where
+**PACT — Plan → Act → Check → Trace** is a framework for building software with AI coding
+agents (Claude Code, Codex, Cursor, …). Its method defines who does what, how work is verified, where
 knowledge is kept, and when a human decides. It is independent of the agent, of the tool used to run
 several agents, and of the project.
 
-PACT is made of plain Markdown files and a small helper. Agents read the files; nothing runs in
-the background. For Claude Code and Codex, the helper also installs permission settings and a commit
-guard that checks agent commits.
+PACT is made of plain Markdown files (the method) and a small helper (the tooling). Agents read the
+files; nothing runs in the background. For Claude Code and Codex, the helper also installs
+permission settings and a commit guard that checks agent commits.
 
 ## Read in this order
 
