@@ -1,0 +1,33 @@
+name: Method or feature proposal
+description: Propose a change to the method (rules, roles, templates), a new agent or tool, or a new command.
+labels: [proposal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        PACT aims to stay generic and to get lighter, not heavier. A proposal that starts from a problem
+        you actually hit is the easiest to discuss.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What went wrong or was missing, in which situation. Real examples help.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What should happen instead, observably.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea (optional)
+      description: How you would change PACT, and what it would cost agents in extra rules or steps.
+  - type: textarea
+    id: existing
+    attributes:
+      label: What PACT already says (optional)
+      description: The rules or roles closest to this, and why they do not cover it.

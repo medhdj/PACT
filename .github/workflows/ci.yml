@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: bash -n bin/pact
+      - name: Python syntax
+        run: python3 -m py_compile bin/pact-claude bin/pact-codex bin/pact-metrics
+      - name: Markdown links
+        run: python3 .github/scripts/check_links.py
