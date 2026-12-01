@@ -23,6 +23,7 @@ permission settings and a commit guard that checks agent commits.
 |   | [Measuring cost](metrics.md) | Token use and cost per task and role, and how to compare with and without PACT |
 | 6 | [Migration guide](migration.md) | Adopting PACT on existing projects, agent files and work in progress |
 |   | [Worked example: Android project](example-migration.md) | A real migration, anonymized: findings, surprises, lessons |
+|   | [Auditing PACT](audit-prompt.md) | A prompt any agent can run to review PACT independently |
 | 7 | [Reference](reference.md) | Every file, template, role and CLI command |
 | 8 | [FAQ & troubleshooting](faq.md) | Common questions and problems |
 
