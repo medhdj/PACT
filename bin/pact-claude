@@ -16,6 +16,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -91,9 +92,12 @@ HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
 REMOTE_WRITE_RE = re.compile(
     r"(?:^|[\s;&|(`'\"])(?:git(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
     r"\s+(?:subtree\s+)?push\b|gh\s+pr\s+merge\b|gh\s+repo\s+sync\b|gh\s+release\s+(?:create|upload|edit|delete)\b)")
-MESSAGE_ARG_RE = re.compile(r"""(?:\s-m|\s--message)(?:=|\s+)(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S+)""")
-HEREDOC_BODY_RE = re.compile(r"<<-?\s*'?(\w+)'?\n.*?\n[ \t]*\1[ \t]*(?:\n|$)", re.S)
 SECRET_EXTENSIONS = (".jks", ".keystore", ".p12")
+MAX_COMMAND = 64 * 1024
+SHELL_OPS = ";&|()<>\n"
+RUNS_RE = re.compile(r"\$\(|`")
+# Operators the lexer cannot tell from quoted or escaped text: such a line is checked word by word.
+QUOTED_OP_RE = re.compile(r"""(["'])[;&|()<>\n]+\1|\\[;&|()<>]""")
 # The agent running the hook. Codex hooks cannot ask the human: "ask" becomes a deny that sends the
 # agent back to the human (bin/pact-codex sets it).
 AGENT = "claude"
@@ -548,17 +552,74 @@ def other_commit(inp):
     return m.group(2)
 
 
-def remote_write(cmd):
-    """The push or merge command found in a shell command line, or None."""
-    text = MESSAGE_ARG_RE.sub(" ", HEREDOC_BODY_RE.sub(" ", " " + cmd))
-    m = REMOTE_WRITE_RE.search(text)
+def lex(text):
+    """Shell tokens (quotes removed, operators as tokens of SHELL_OPS characters), or None if the line
+    cannot be split safely: unbalanced quotes, or an operator character quoted or escaped."""
+    if QUOTED_OP_RE.search(text):
+        return None
+    lx = shlex.shlex(text, posix=True, punctuation_chars=SHELL_OPS)
+    lx.whitespace, lx.whitespace_split, lx.commenters = " \t\r", True, ""
+    try:
+        return list(lx)
+    except ValueError:
+        return None
+
+
+def is_op(tok):
+    return bool(tok) and set(tok) <= set(SHELL_OPS)
+
+
+def literal_heredoc(value):
+    """True for a message written "$(cat <<'EOF' … EOF\n)": a quoted heredoc runs nothing."""
+    m = re.match(r"\$\(cat <<-?\s*'(\w+)'\n", value)
+    end = m and re.compile(r"\n[ \t]*%s[ \t]*\n" % m.group(1)).search(value, m.end() - 1)
+    return bool(end) and re.fullmatch(r"[ \t]*\)", value[end.end():]) is not None
+
+
+def shell_words(cmd):
+    """(tokens, exempt) of a shell line, or None if it cannot be tokenized. Heredoc bodies are tokens like
+    any other: a body may run as code. `exempt` maps the index of a token that names nothing to read to its
+    kind: "message" (of `git commit`), "text" (of `echo`/`printf`, on a line that is that one command) or
+    "pattern" (of grep)."""
+    toks = lex(cmd)
+    if toks is None:
+        return None
+    exempt, start = {}, 0
+    alone = not RUNS_RE.search(cmd) and all(t in (">", ">>") for t in toks if is_op(t))
+    for end in [k for k, t in enumerate(toks) if is_op(t)] + [len(toks)]:
+        # Only a segment that starts a command; after a redirection, its first word is the target.
+        w = toks[start:end] if start == 0 or toks[start - 1] in (";", "&&", "||", "|", "&", "(", "\n") else []
+        if w[:1] in (["echo"], ["printf"]) and alone:
+            exempt.update((start + k, "text") for k in range(1, len(w)))
+        if w[:1] in (["grep"], ["egrep"], ["fgrep"], ["rg"]):
+            exempt.update((start + k, "pattern") for k in grep_pattern(w) if not RUNS_RE.search(w[k]))
+        if w[:1] == ["git"] and "commit" in w:
+            c = w.index("commit")
+            if all(w[k].startswith("-") or w[k - 1] in ("-C", "-c") for k in range(1, c)):
+                for k in range(c + 1, len(w)):
+                    eq = w[k].startswith("--message=")
+                    if eq or w[k - 1] in ("-m", "--message") or re.fullmatch(r"-[asvnq]*m", w[k - 1]):
+                        value = w[k][len("--message="):] if eq else w[k]
+                        if not RUNS_RE.search(value) or literal_heredoc(value):
+                            exempt[start + k] = "message"
+        start = end + 1
+    return toks, exempt
+
+
+def remote_write(cmd, sw=False):
+    """The push or merge command found in a shell command line, or None. Only `git commit` messages are
+    ignored; a line that cannot be tokenized is searched as is. `sw`: shell_words(cmd), if already known."""
+    sw = shell_words(cmd) if sw is False else sw
+    text = cmd if sw is None else " ".join(t if is_op(t) else shlex.quote(t)
+                                           for k, t in enumerate(sw[0]) if sw[1].get(k) != "message")
+    m = REMOTE_WRITE_RE.search(" " + text)
     return m.group(0).strip(" \t\n;&|(`'\"") if m else None
 
 
-def secret_path(cmd, prof):
-    """A secret file named literally in a shell command (keystores, the PROFILE's secret files), or None.
-    Globs are skipped: listing files by pattern reveals no secret."""
-    for tok in re.split(r"[\s'\"=;&|()<>,]+", cmd):
+def secret_name(word, prof):
+    """The part of a word that names a secret file (`--store=x`, `@x`, `host:x`, code), or None. Globs are
+    skipped: listing files by pattern reveals no secret."""
+    for tok in re.split(r"[\s'\"`=;&|()<>,:@]+", word) + [word]:
         if not tok or "*" in tok or "?" in tok:
             continue
         if tok.lower().endswith(SECRET_EXTENSIONS):
@@ -568,17 +629,65 @@ def secret_path(cmd, prof):
     return None
 
 
+def secret_path(cmd, prof, sw=False):
+    """A secret file (keystores, the PROFILE's secret files) named in a shell command, or None. Every word
+    is checked except those shell_words exempts; a line that cannot be tokenized is checked word by word."""
+    sw = shell_words(cmd) if sw is False else sw
+    words = re.split(r"[\s'\"=;&|()<>,]+", cmd) if sw is None else [
+        t for k, t in enumerate(sw[0]) if k not in sw[1]]
+    return next((hit for hit in (secret_name(w, prof) for w in words) if hit), None)
+
+
+def grep_pattern(args):
+    """Indexes in args (a grep-like command) of its patterns: the `-e` values, else its first operand.
+    The values of -f, -A, -B, -C and -m are skipped over, not exempted."""
+    skip, given, i = set(), False, 1
+    while i < len(args):
+        t = args[i]
+        if t == "--" or t == "-" or not t.startswith("-"):
+            if not given:
+                skip.add(i + 1 if t == "--" else i)
+            break
+        if t == "--regexp" or t[1:].isalpha() and t[-1] == "e":
+            skip.add(i + 1)
+            given, i = True, i + 1
+        elif t.startswith("--regexp=") or t[:2] == "-e":
+            skip.add(i)
+            given = True
+        elif t == "--file" or t[1:].isalpha() and t[-1] in "fABCm":
+            given, i = given or t[-1] in "fe", i + 1
+        elif t.startswith("--file=") or t[:2] == "-f":
+            given = True
+        i += 1
+    return skip
+
+
 def guard_pre():
+    """A bug in the guard must not let the command through: any error ends as a deny."""
+    try:
+        check_command()
+    except Exception as e:
+        decide("deny", "PACT: guard error (%s: %s); the command is refused. Stop and show the human the "
+                       "command and this message." % (type(e).__name__, e))
+
+
+def check_command():
     inp = read_hook_input()
     cmd = (inp.get("tool_input") or {}).get("command") or ""
-    hit = remote_write(cmd)
+    if len(cmd) > MAX_COMMAND:  # parsing a huge line could outlast the hook timeout, which lets it run
+        return decide("deny", "PACT: guard error (command longer than %d KB, not checked); the command is "
+                              "refused. Write long content to a file first." % (MAX_COMMAND // 1024))
+    sw = shell_words(cmd)
+    hit = remote_write(cmd, sw)
     if hit:
         return decide("deny", "PACT: agents never push or merge (`%s`); the human does. Stop and tell the "
                               "human what is ready to push." % hit)
-    secret = secret_path(cmd, load_profile(inp.get("cwd") or os.getcwd()))
+    secret = secret_path(cmd, load_profile(inp.get("cwd") or os.getcwd()), sw)
     if secret:
+        hint = (" To write a file that only names it, use your file tool instead of a shell heredoc."
+                if "<<" in cmd else "")
         return decide("deny", "PACT: secret files are never read or copied by agents (%s). If a step needs "
-                              "it, stop and ask the human." % secret)
+                              "it, stop and ask the human.%s" % (secret, hint))
     sub = other_commit(inp)
     if sub:
         return decide("ask", "PACT commit guard: `git %s` creates commits the guard cannot check; "

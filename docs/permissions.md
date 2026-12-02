@@ -185,7 +185,11 @@ risk zones small.
   outside auto mode, is not caught. CORE rule 7 still applies as text.
 - The guard also refuses any push or merge command (`git -C dir push`, chains, `gh pr merge`,
   `gh release …`) and shell commands that name a secret file. It scans the whole command line, so a
-  command that only prints the words (`echo 'git push'`) is refused too.
+  command that only prints the words (`echo 'git push'`) is refused too. It ignores only `git commit`
+  messages that run nothing; for secret files, also `echo`/`printf` text on a line that is only that
+  command, and grep patterns. Heredoc bodies are always checked, since they may run as code: agents
+  write files with their file tool. Any other mention is refused, and so is a command the guard fails
+  to check or that is longer than 64 KB.
 - The guard needs `python3`. It reads only simple commands, by design. It checks `git commit`
   only; other commands that create commits ask you, since it cannot check their content.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
