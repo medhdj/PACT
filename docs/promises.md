@@ -16,7 +16,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | 3 | Agents never push or merge, whatever the form (*enforced*) | Deny rules on `git push`, the commit guard hook (any form: `git -C dir push`, chains, `gh pr merge`, `gh release …`), auto mode hard rules | Exec rules (`~/.codex/rules/pact.rules`, refused in every mode) and the same guard hook |
 | 4 | Agent commits follow the PROFILE: forbidden files, secrets, message (*enforced*) | Commit guard hooks; doubtful cases ask you | Same guard; Codex hooks cannot ask, so doubtful cases are refused and the agent hands the command to you |
 | 5 | Secret files are never read (*enforced*) | Deny rules on reading keystores and the PROFILE's secret files; the guard refuses shell commands that name one | Default permission profile `pact` (sandbox denies reading keystores); the same guard for shell commands |
-| 6 | Every write to a shared tool waits for your approval (*enforced*) | `ask` on MCP tools whose name says they write; an auto mode soft rule for CLI and API writes | Each MCP server set to ask for its write tools (`default_tools_approval_mode = "writes"`); CLI and API writes: the sandbox and CORE rule 7 |
+| 6 | Every write to a shared tool waits for your approval (*enforced* for MCP tools; an instruction for CLI and API writes) | Enforced: `ask` on MCP tools whose name has a known write verb. Instruction: CLI and API writes, judged by an auto mode soft rule | Enforced: MCP servers without their own setting are set to ask for the tools Codex treats as writes (`default_tools_approval_mode = "writes"`). Instruction: CLI and API writes, CORE rule 7 only |
 | 7 | Verification runs in fresh, lean contexts | Agents `pact-conformity` (lighter model) and `pact-reviewer`, limited tools | Agents `pact-conformity` (lighter model) and `pact-reviewer` in `~/.codex/agents/`, unneeded features off |
 | 8 | Few permission prompts, limits kept | Auto mode; `.pact/` as a working directory (`pact permissions`) | Workspace sandbox (no prompt inside the worktree), with network on, local (adb, emulators, local servers) and remote (dependencies), as with Claude Code |
 | 9 | Cost is measurable per task | `pact metrics` reads the logs | `pact metrics` reads the rollouts (`~/.codex/sessions`): tokens per task, role and sub-agent; no dollar cost yet (see below) |
@@ -26,6 +26,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 
 | Agent | Gap | Effect | What covers it |
 |---|---|---|---|
+| Claude Code | MCP tools whose name has no known write verb (`executeDestructive`, `upsert_*`, …) | They run without asking (6) | The auto mode soft rule; CORE rule 7 |
 | Codex | Hooks run only once trusted (`/hooks` in Codex, once per change of the hook) | Until then, 3 relies on the exec rules alone and 4 is not checked | `pact doctor` reports untrusted hooks |
 | Codex | A hook cannot ask, only allow or refuse | A commit the guard cannot check is refused instead of asked | The agent stops and shows you the command; you approve it by running it |
 | Codex | The permission profile holds in the default sandbox only | Launched with `--dangerously-bypass-approvals-and-sandbox` or a sandbox flag, keystore reads rely on the guard | Don't launch PACT work with those flags |
@@ -35,6 +36,7 @@ An agent PACT does not configure (Cursor, Copilot, …) still gets the method if
 | Codex | Session reminder (10) | Fires on age only (cost is 0 without Codex prices), counts the session's own rollout, not its sub-agents, and runs only once trusted | Age still catches the long sessions; a Codex price block in the price table would add the cost |
 | Codex | Cost | 9 counts tokens but not dollars: the price table has no Codex model, so Codex calls are listed as not priced (cost 0) | Read the tokens; a Codex price block in the price table would close it |
 | Both | Hooks see shell commands, not what a script does inside | A push hidden in a script or an alias is not seen | Deny and exec rules, the classifier (Claude Code), your review before pushing |
+| Both | Merge and release commands of forges other than GitHub (`glab mr merge`, …) | The guard and the exec rules do not refuse them (3) | The auto mode classifier's judgment (Claude Code); CORE rule 7 |
 
 ## Keeping the promises when PACT changes
 
