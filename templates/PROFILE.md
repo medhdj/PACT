@@ -1,6 +1,5 @@
 # Project profile: <project>
 
-mode: solo-local   # solo-local | pilot | team  (see MANIFEST §8)
 last-updated: <YYYY-MM-DD>
 
 > Keep this file short (one screen). Details go in `knowledge/`; link them below.
@@ -36,20 +35,35 @@ last-updated: <YYYY-MM-DD>
   (machine-specific settings belong in user-level config, e.g. ~/.gradle/, not in the repo)
 - Max parallel workers on this machine: 2
 - Shared resources to plan (ports, local DB, emulator, daemons):
-- Session reminder after (hours): 48   (optional; past it, a turn-end hook suggests /pact-handoff)
-- Session reminder after (USD): 100    (optional; same, on the session's cost)
 
 ## Git rules for agents
 - Base branch: <develop | main>
 - Branch naming: <feature/…, fix/…, poc/…>
 - Never push.
-- Agent commits: <human approval | guarded> (guarded: the commit guard checks every agent commit; ~/pact/docs/permissions.md)
-- Commit message (regex, first line): <in backticks, e.g. `^(PROJ-[0-9]+|NO-TICKET) \| .+`>
-- Commit trailers forbidden: <e.g. Co-Authored-By, or none>
 - `.pact/` is: <committed with the project | local only (ignored)>
-- Never committed by agents: <globs in backticks, e.g. `.pact/` when local, `CLAUDE.local.md`, `.claude/`, `.orca/`>
-- Commit needs a human (globs): <risk-zone and hot-file paths in backticks, e.g. `.github/workflows/**`, `**/auth/**`>
-- Secret files (never read): <globs in backticks, e.g. `*.jks`, `.env*`; then run `pact permissions`>
+
+```pact
+# Guard config: read by the commit guard and `pact permissions`, checked by `pact doctor`
+# (~/pact/docs/permissions.md). Agents' `git commit` is denied until every value is filled and valid.
+# One key per line, raw values (no quotes, no backticks). Lists: comma-separated, none = empty.
+# An indented line continues a list. Comments: whole lines starting with #.
+version: 1
+# human: every agent commit asks you | guarded: the guard checks each agent commit
+agent_commits: human
+# Regex for the first line, e.g. ^(PROJ-[0-9]+|NO-TICKET) \| .+   (none: no check, human mode only)
+commit_message: <fill>
+# e.g. Co-Authored-By
+forbidden_trailers: <fill>
+# e.g. .pact/ (when local), CLAUDE.local.md, .claude/, .orca/
+never_commit: <fill>
+# Risk-zone and hot-file globs, e.g. .github/workflows/**, **/auth/**
+needs_human: <fill>
+# Files agents never read, e.g. *.jks, .env* (not environment variable names); then run `pact permissions`
+secret_files: <fill>
+# Optional: past either limit, a turn-end hook suggests /pact-handoff. Defaults:
+# reminder_hours: 48
+# reminder_usd: 100
+```
 
 ## Tooling
 - Orchestration: <none | tool with an adapter in ~/pact/adapters/, e.g. orca>

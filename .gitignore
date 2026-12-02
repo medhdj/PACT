@@ -1,5 +1,6 @@
 .pact/
 .DS_Store
+__pycache__/
 
 # Local agent settings, never committed
 .claude/settings.local.json

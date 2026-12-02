@@ -25,7 +25,7 @@ PACT puts the protection where it holds instead:
 | Where | Command | Content |
 |---|---|---|
 | `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading `*.jks`, `*.keystore`, `*.p12`; ask before MCP tools that write (see *Shared tools*); read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle) and one soft rule (shared tool writes); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
-| `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's *Secret files* |
+| `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's `secret_files` |
 
 Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
 into your existing settings (other hooks, rules and keys are kept) and can be re-run safely.
@@ -37,31 +37,57 @@ blocks an agent that edits its own permission settings. You run these commands y
 
 ## The commit guard
 
-Activated per project in the PROFILE (*Git rules for agents*):
+Configured per project by the one ```` ```pact ```` block of the PROFILE (*Git rules for agents*):
 
+```pact
+version: 1
+agent_commits: guarded
+commit_message: ^(PROJ-[0-9]+|NO-TICKET) \| .+
+forbidden_trailers: Co-Authored-By
+never_commit: .pact/, .claude/, *.jks
+needs_human: .github/workflows/**, **/auth/**,
+  gradle/libs.versions.toml
+secret_files: *.jks, .env*
+reminder_hours: 48
+reminder_usd: 100
 ```
-- Agent commits: guarded
-- Commit message (regex, first line): `^(PROJ-[0-9]+|NO-TICKET) \| .+`
-- Commit trailers forbidden: Co-Authored-By
-- Never committed by agents: `.pact/`, `.claude/`, `*.jks`
-- Commit needs a human (globs): `.github/workflows/**`, `**/auth/**`, `gradle/libs.versions.toml`
-- Secret files (never read): `*.jks`, `.env*`
-```
 
-Globs: `*` also matches `/`; `dir/` matches anything below a `dir` folder; a pattern without `/`
-matches the file name anywhere.
+| Key | Value |
+|---|---|
+| `version` | `1` |
+| `agent_commits` | `human` (every agent commit asks you) or `guarded` (the guard checks it) |
+| `commit_message` | regex for the first line; `none` (no check) only with `human` |
+| `forbidden_trailers` | trailer names, e.g. `Co-Authored-By` |
+| `never_commit`, `needs_human` | globs |
+| `secret_files` | file globs agents never read (`pact permissions` turns them into deny rules); not environment variable names |
+| `reminder_hours`, `reminder_usd` | optional (default 48 and 100): past either, a turn-end hook suggests `/pact-handoff` |
 
-With `Agent commits: human approval` (the default), every agent commit asks you. With `guarded`:
+Syntax: one `key: value` per line, raw values (no quotes, no backticks); lists are comma-separated,
+`none` when empty, and an indented line continues a list; comments are whole lines starting
+with `#`. Every key is required except the two reminders. Globs: `*` also matches `/`; `dir/`
+matches anything below a `dir` folder; a pattern without `/` matches the file name anywhere.
+
+The block is validated, never guessed: a missing, unknown, duplicate or misspelled key, a
+placeholder such as `<fill>`, backticks, an invalid regex or an environment variable name in
+`secret_files` makes it invalid, and so does a PROFILE that cannot be read as UTF-8. While a
+PROFILE has no valid block, **every `git commit` by an agent is refused** (`git am`, `rebase`,
+`merge` and the like still ask you) and `pact permissions` writes nothing; `pact doctor` lists each error with its line, prints
+the rules in force, and exits non-zero. For a PROFILE still written with the old prose lines
+(`- Agent commits: …`), `pact doctor` prints a suggested block built from them: check it, paste it,
+delete the old lines. The secret files that validated stay protected even when other keys are
+invalid. A repository without a PROFILE has no commit guard.
+
+With `agent_commits: human`, every agent commit asks you. With `guarded`:
 
 | Before the commit (`guard-pre`) | Result |
 |---|---|
 | Not a single `git commit` command (chained with `git add`, `cd … &&`, variables) | **Refused**, with the reason: the guard must see exactly what is committed |
 | Pathspec, `--include`, `--only`, `--patch` | **Asks you** (cannot be checked) |
-| A staged file is in *Never committed by agents* | **Refused** |
+| A staged file matches `never_commit` | **Refused** |
 | An added line looks like a secret (private key, cloud or Git provider token, API key) | **Refused**; never printed |
 | The message (`-m`, or a quoted heredoc) does not match the regex, or has a forbidden trailer | **Refused** |
 | An added line looks like a hard-coded password or token | **Asks you** |
-| A staged file is in *Commit needs a human* | **Asks you** |
+| A staged file matches `needs_human` | **Asks you** |
 | `git am`, `cherry-pick`, `rebase`, `merge`, `revert`, `pull`, `commit-tree` (they create commits without `git commit`) | **Asks you** |
 | Otherwise | **Allowed** without a prompt |
 

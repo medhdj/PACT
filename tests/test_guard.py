@@ -1,0 +1,651 @@
+"""Regression tests for the guard (bin/pact-claude, bin/pact-codex) and the PROFILE parser.
+
+Run from the repository root: python3 -m unittest discover -s tests -v
+Standard library only, Python 3.9+. Nothing is read or written outside temporary directories:
+subprocesses get a temporary HOME, CODEX_HOME and git configuration.
+
+Known gaps are pinned as expected failures, with the GitHub issue number in the test name. The fix for
+an issue turns its tests into unexpected successes: remove the decorator in the same change.
+`unittest` counts *any* exception in an expected-failure test as the expected failure, so each known gap
+has a companion test (class KnownGapPrerequisites) that runs the same scenario without the decorator and
+checks it runs cleanly: a crash fails there instead of passing as the known gap.
+"""
+import fnmatch
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLAUDE = os.path.join(ROOT, "bin", "pact-claude")
+CODEX = os.path.join(ROOT, "bin", "pact-codex")
+TEMPLATE = os.path.join(ROOT, "templates", "PROFILE.md")
+
+
+def load(name, path):
+    """Load a script without a .py extension; pact-codex loads pact-claude from PACT_HOME."""
+    old = os.environ.get("PACT_HOME")
+    os.environ["PACT_HOME"] = ROOT
+    try:
+        loader = importlib.machinery.SourceFileLoader(name, path)
+        spec = importlib.util.spec_from_loader(name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+    finally:
+        if old is None:
+            del os.environ["PACT_HOME"]
+        else:
+            os.environ["PACT_HOME"] = old
+
+
+pc = load("pact_claude_under_test", CLAUDE)
+pcx = load("pact_codex_under_test", CODEX)
+
+# Stable words of the guard's messages, asserted with each decision.
+PUSH_REASON = "agents never push or merge"
+SECRET_REASON = "secret files are never read"
+NEVER_REASON = "never committed by agents"
+FORMAT_REASON = "does not match the project format"
+TRAILER_REASON = "forbidden trailer"
+HUMAN_FILES_REASON = "files that need a human"
+NOT_GUARDED_REASON = "requires human approval for agent commits"
+ALLOW_REASON = "checks passed"
+CODEX_ASK_REASON = "cannot ask you directly"
+INVALID_CONFIG_REASON = "no valid ```pact guard config"
+
+# A filled PROFILE with its ```pact guard config block, as a project writes it.
+FILLED_PROFILE = """# Project profile: demo
+
+## Git rules for agents
+- Base branch: main
+
+```pact
+# Guard config (a comment line)
+version: 1
+agent_commits: guarded
+commit_message: ^(feat|fix|docs|test)(\\([a-z]+\\))?: .+
+forbidden_trailers: Co-Authored-By, Signed-off-by
+never_commit: .pact/, CLAUDE.local.md,
+  .claude/
+needs_human: .github/workflows/**,
+  **/auth/**
+secret_files: *.jks, .env*, config/prod.yml
+reminder_hours: 24
+reminder_usd: 12.5
+```
+"""
+
+NOT_GUARDED_PROFILE = FILLED_PROFILE.replace("agent_commits: guarded", "agent_commits: human")
+# Issue #7: a key reworded by hand ("commits" instead of "commit").
+REWORDED_PROFILE = FILLED_PROFILE.replace("never_commit:", "never_commits:")
+# The prose rules PROFILEs used before the ```pact block (read only by `pact doctor`'s suggestion).
+LEGACY_PROFILE = """# Project profile: demo
+
+## Environment & parallelism
+- Session reminder after (hours): 24   (optional)
+- Session reminder after (USD): 12.5    (optional)
+
+## Git rules for agents
+- Base branch: main
+- Agent commits: guarded (human decision)
+- Commit message (regex, first line): `^(feat|fix|docs|test)(\\([a-z]+\\))?: .+`
+- Commit trailers forbidden: `Co-Authored-By`, Signed-off-by
+- Never committed by agents: `.pact/`, `CLAUDE.local.md`,
+  `.claude/`
+- Commit needs a human (globs): `.github/workflows/**`,
+  `**/auth/**`
+- Secret files (never read): `*.jks`, `.env*`, `config/prod.yml`
+"""
+
+# Known-gap inputs, shared by the expected-failure tests and their prerequisite companions.
+ISSUE8_COMMANDS = {
+    "grep": "grep -n release.jks README.md",
+    "commit_message": 'git commit -m "docs: explain how release.jks is signed"',
+}
+ISSUE9_COMMANDS = {"dotenv": "cat .env", "ssh_key": "cat id_rsa", "pem": "cat server.pem"}
+ISSUE10_TOOLS = {"execute_destructive": "mcp__srv__executeDestructive", "upsert": "mcp__srv__upsert_x",
+                 "trigger": "mcp__srv__trigger_x"}
+ISSUE14_COMMAND = "glab mr merge 3"
+
+
+def mcp_asked(tool):
+    return any(fnmatch.fnmatchcase(tool, pattern) for pattern in pc.USER_ASK)
+
+
+def read_template():
+    with open(TEMPLATE, encoding="utf-8") as f:
+        return f.read()
+
+
+class RemoteWrite(unittest.TestCase):
+    # command -> the hit the guard reports
+    DENIED = [
+        ("git push", "git push"),
+        ("git push origin x", "git push"),
+        ("git -C dir push", "git -C dir push"),
+        ("cd x && git push", "git push"),
+        ("gh pr merge 3", "gh pr merge"),
+        ("gh release create v1", "gh release create"),
+    ]
+    ALLOWED = [
+        "git status",
+        'git commit -m "docs: explain why agents never git push"',
+        "cat > notes.txt <<'EOF'\nthe human runs git push later\nEOF",
+    ]
+
+    def test_denied(self):
+        for cmd, hit in self.DENIED:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pc.remote_write(cmd), hit)
+
+    def test_allowed(self):
+        for cmd in self.ALLOWED:
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(pc.remote_write(cmd))
+
+    # Issue #14: merge commands of other forges are not recognised.
+    @unittest.expectedFailure
+    def test_issue14_glab_mr_merge_denied(self):
+        hit = pc.remote_write(ISSUE14_COMMAND)
+        self.assertIsNotNone(hit)
+        self.assertIn("merge", hit)
+
+
+class SecretPath(unittest.TestCase):
+    def setUp(self):
+        self.prof = pc.Profile(FILLED_PROFILE)
+
+    def test_denied(self):
+        # command, profile, the token the guard reports
+        cases = [
+            ("cat app/release.jks", None, "app/release.jks"),
+            ("cat config/.env.local", self.prof, "config/.env.local"),
+            ("cp config/prod.yml /tmp/x", self.prof, "config/prod.yml"),
+        ]
+        for cmd, prof, token in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pc.secret_path(cmd, prof), token)
+
+    def test_allowed(self):
+        for cmd in ("ls *.jks", "ls app/*.keystore", "git status"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(pc.secret_path(cmd, self.prof))
+
+    # Issue #8: a secret file named in text that reads nothing is refused.
+    @unittest.expectedFailure
+    def test_issue8_grep_for_keystore_name_allowed(self):
+        self.assertIsNone(pc.secret_path(ISSUE8_COMMANDS["grep"], None))
+
+    @unittest.expectedFailure
+    def test_issue8_commit_message_naming_keystore_allowed(self):
+        self.assertIsNone(pc.secret_path(ISSUE8_COMMANDS["commit_message"], None))
+
+
+class ProfileParser(unittest.TestCase):
+    def test_filled_profile(self):
+        p = pc.Profile(FILLED_PROFILE)
+        self.assertTrue(p.guarded)
+        self.assertEqual(p.message_re, "^(feat|fix|docs|test)(\\([a-z]+\\))?: .+")
+        self.assertEqual(p.trailers, ["Co-Authored-By", "Signed-off-by"])
+        self.assertEqual(p.never, [".pact/", "CLAUDE.local.md", ".claude/"])
+        self.assertEqual(p.human, [".github/workflows/**", "**/auth/**"])
+        self.assertEqual(p.secrets, ["*.jks", ".env*", "config/prod.yml"])
+        self.assertEqual(p.reminder_hours, 24.0)
+        self.assertEqual(p.reminder_cost, 12.5)
+
+        self.assertEqual(p.errors, [])
+
+    def test_not_guarded(self):
+        p = pc.Profile(NOT_GUARDED_PROFILE)
+        self.assertFalse(p.guarded)
+        self.assertEqual(p.errors, [])
+
+    def test_empty_profile(self):
+        p = pc.Profile("")
+        self.assertFalse(p.guarded)
+        self.assertIsNone(p.message_re)
+        self.assertEqual((p.trailers, p.never, p.human, p.secrets), ([], [], [], []))
+        self.assertEqual((p.reminder_hours, p.reminder_cost), (pc.REMINDER_HOURS, pc.REMINDER_COST))
+        self.assertEqual(len(p.errors), 1)
+        self.assertIn("no ```pact block", p.errors[0])
+
+    # Issue #7: the template's placeholder examples were read as rules.
+    def test_issue7_raw_template_yields_no_rules(self):
+        p = pc.Profile(read_template())
+        self.assertEqual((p.message_re, p.trailers, p.never, p.human, p.secrets), (None, [], [], [], []))
+        self.assertTrue(p.errors)
+        self.assertTrue(all("placeholder" in e for e in p.errors), p.errors)
+
+
+class ConfigBlock(unittest.TestCase):
+    """parse_config: the ```pact block's grammar and validation."""
+
+    def errors(self, text):
+        return pc.parse_config(text)[1]
+
+    def assertError(self, text, *parts):
+        errors = self.errors(text)
+        self.assertTrue(any(all(p in e for p in parts) for e in errors), errors)
+        return errors
+
+    def test_error_names_the_profile_line(self):
+        text = FILLED_PROFILE.replace("commit_message: ^(feat", "commit_message: ^((feat")
+        line = text.splitlines().index("commit_message: ^((feat|fix|docs|test)(\\([a-z]+\\))?: .+") + 1
+        self.assertError(text, "line %d: commit_message: invalid regex" % line)
+
+    def test_placeholder(self):
+        self.assertError(FILLED_PROFILE.replace("forbidden_trailers: Co-Authored-By, Signed-off-by",
+                                                "forbidden_trailers: <fill>"),
+                         "forbidden_trailers", "placeholder <fill>")
+
+    def test_unknown_key_and_missing_key(self):
+        errors = self.assertError(REWORDED_PROFILE, "never_commits", "unknown key")
+        self.assertTrue(any("never_commit: missing" in e for e in errors), errors)
+
+    def test_duplicate_key(self):
+        self.assertError(FILLED_PROFILE.replace("reminder_usd: 12.5\n", "reminder_usd: 12.5\nagent_commits: human\n"),
+                         "agent_commits", "duplicate key")
+
+    def test_bad_regex(self):
+        self.assertError(FILLED_PROFILE.replace("commit_message: ^(feat", "commit_message: ^((feat"),
+                         "commit_message", "invalid regex")
+
+    def test_regex_that_raises_other_than_re_error(self):
+        # OverflowError and RecursionError on Python 3.9: a validation error, never a crash.
+        for regex in ("a{99999999999}", "(" * 3000 + "a" + ")" * 3000):
+            with self.subTest(regex=regex[:20]):
+                text = FILLED_PROFILE.replace("commit_message: ^(feat|fix|docs|test)(\\([a-z]+\\))?: .+",
+                                              "commit_message: " + regex)
+                self.assertError(text, "commit_message", "invalid regex")
+                self.assertEqual(pc.Profile(text).secrets, ["*.jks", ".env*", "config/prod.yml"])
+
+    def test_regex_continuation_rejected(self):
+        self.assertError(FILLED_PROFILE.replace("?: .+\n", "?:\n  .+\n"),
+                         "commit_message", "write the value on one line")
+
+    def test_backticks(self):
+        self.assertError(FILLED_PROFILE.replace("agent_commits: guarded", "agent_commits: `guarded`"),
+                         "agent_commits", "no backticks")
+
+    def test_backticked_item_keeps_the_others(self):
+        text = FILLED_PROFILE.replace("secret_files: *.jks", "secret_files: `*.jks`")
+        self.assertError(text, "secret_files", "no backticks")
+        self.assertEqual(pc.Profile(text).secrets, [".env*", "config/prod.yml"])
+
+    def test_two_blocks_keep_secret_files(self):
+        text = FILLED_PROFILE + "\n" + NOT_GUARDED_PROFILE.replace("config/prod.yml", "config/other.yml")
+        p = pc.Profile(text)
+        self.assertTrue(p.errors)
+        self.assertEqual(p.secrets, ["*.jks", ".env*", "config/prod.yml", "*.jks", ".env*", "config/other.yml"])
+        self.assertFalse(p.guarded)
+
+    def test_legacy_line_without_colon(self):
+        text = LEGACY_PROFILE.replace("- Commit message (regex, first line): `^(feat|fix|docs|test)(\\([a-z]+\\))?: .+`",
+                                      "- Commit message format follows CONTRIBUTING.md")
+        self.assertNotIn("commit_message", pc.legacy_block(text))
+
+    def test_env_var_in_secret_files(self):
+        text = FILLED_PROFILE.replace("secret_files: *.jks", "secret_files: API_TOKEN, *.jks")
+        self.assertError(text, "secret_files", "API_TOKEN: this is an environment variable, not a file")
+        # The valid items still protect: secret checks never get weaker.
+        self.assertEqual(pc.Profile(text).secrets, ["*.jks", ".env*", "config/prod.yml"])
+
+    def test_no_block(self):
+        self.assertError(LEGACY_PROFILE, "no ```pact block")
+
+    def test_two_blocks(self):
+        self.assertError(FILLED_PROFILE + "\n" + FILLED_PROFILE, "more than one ```pact block")
+
+    def test_unclosed_block(self):
+        self.assertError(FILLED_PROFILE.rstrip().rstrip("`"), "not closed")
+
+    def test_empty_value(self):
+        self.assertError(FILLED_PROFILE.replace("forbidden_trailers: Co-Authored-By, Signed-off-by",
+                                                "forbidden_trailers:"),
+                         "forbidden_trailers", "empty")
+
+    def test_none_regex_only_in_human_mode(self):
+        guarded = FILLED_PROFILE.replace("commit_message: ^(feat|fix|docs|test)(\\([a-z]+\\))?: .+",
+                                         "commit_message: none")
+        self.assertError(guarded, "commit_message", "only with agent_commits: human")
+        human = guarded.replace("agent_commits: guarded", "agent_commits: human")
+        self.assertEqual(self.errors(human), [])
+
+    def test_none_lists_and_default_reminders(self):
+        text = FILLED_PROFILE.replace("reminder_hours: 24\nreminder_usd: 12.5\n", "").replace(
+            "secret_files: *.jks, .env*, config/prod.yml", "secret_files: none")
+        p = pc.Profile(text)
+        self.assertEqual(p.errors, [])
+        self.assertEqual(p.secrets, [])
+        self.assertEqual((p.reminder_hours, p.reminder_cost), (pc.REMINDER_HOURS, pc.REMINDER_COST))
+
+    def test_legacy_prose_gives_a_valid_suggestion(self):
+        suggestion = pc.legacy_block(LEGACY_PROFILE)
+        cfg, errors = pc.parse_config(suggestion)
+        self.assertEqual(errors, [])
+        self.assertEqual(cfg, pc.parse_config(FILLED_PROFILE)[0])
+        self.assertIsNone(pc.legacy_block(FILLED_PROFILE))
+
+
+class McpAskRules(unittest.TestCase):
+    def test_write_tool_asked(self):
+        self.assertTrue(mcp_asked("mcp__srv__create_issue"))
+
+    def test_read_tool_not_asked(self):
+        self.assertFalse(mcp_asked("mcp__srv__get_issue"))
+
+    # Issue #10: write verbs missing from WRITE_VERBS.
+    @unittest.expectedFailure
+    def test_issue10_execute_destructive_asked(self):
+        self.assertTrue(mcp_asked(ISSUE10_TOOLS["execute_destructive"]))
+
+    @unittest.expectedFailure
+    def test_issue10_upsert_asked(self):
+        self.assertTrue(mcp_asked(ISSUE10_TOOLS["upsert"]))
+
+    @unittest.expectedFailure
+    def test_issue10_trigger_asked(self):
+        self.assertTrue(mcp_asked(ISSUE10_TOOLS["trigger"]))
+
+
+class CodexLoadsSharedGuard(unittest.TestCase):
+    def test_shared_guard_runs_as_codex(self):
+        self.assertEqual(pcx.pc.AGENT, "codex")
+        self.assertEqual(pc.AGENT, "claude")
+
+
+class GuardRepo(unittest.TestCase):
+    """Base: a temporary git repository and `<script> guard-pre` run as a subprocess (hook JSON on stdin)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="pact-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = os.path.join(self.tmp, "home")
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(self.home)
+        os.makedirs(self.repo)
+        self.env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": self.home,
+            "XDG_CONFIG_HOME": os.path.join(self.home, ".config"),
+            "CODEX_HOME": os.path.join(self.home, ".codex"),
+            "PACT_HOME": ROOT,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "LANG": "C",
+        }
+        self.git("init", "-q")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.repo] + list(args), env=self.env, check=True,
+                       capture_output=True, timeout=10)
+
+    def write(self, rel, text):
+        path = os.path.join(self.repo, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def profile(self, text):
+        self.write(".pact/PROFILE.md", text)
+
+    def stage(self, rel, text="hello\n"):
+        self.write(rel, text)
+        self.git("add", "--", rel)
+
+    def setup_issue7_reworded(self):
+        """Issue #7 scenario: guarded profile with a reworded "never" label, a never file staged."""
+        self.profile(REWORDED_PROFILE)
+        self.stage("CLAUDE.local.md")
+        return 'git commit -m "docs: add notes"'
+
+    def invoke(self, command, script=CLAUDE):
+        """Run the hook; return (exit code, stdout, stderr). Never asserts."""
+        hook = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": self.repo,
+                "tool_input": {"command": command}}
+        r = subprocess.run([sys.executable, "-I", script, "guard-pre"], input=json.dumps(hook), env=self.env,
+                           cwd=self.repo, capture_output=True, text=True, timeout=20)
+        return r.returncode, r.stdout, r.stderr
+
+    def assertRunsCleanly(self, command, script=CLAUDE):
+        """The hook exits 0 and prints nothing or one valid PreToolUse decision."""
+        code, out, err = self.invoke(command, script)
+        self.assertEqual(code, 0, err)
+        if out.strip():
+            decision = json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+            self.assertIn(decision, ("allow", "ask", "deny"))
+
+    def run_guard(self, command, script=CLAUDE):
+        """(decision, reason), or (None, "") when the hook stays silent."""
+        code, out, err = self.invoke(command, script)
+        self.assertEqual(code, 0, err)
+        if not out.strip():
+            return None, ""
+        out = json.loads(out)["hookSpecificOutput"]
+        return out["permissionDecision"], out["permissionDecisionReason"]
+
+    def assertDecision(self, expected, reason_part, command, script=CLAUDE):
+        decision, reason = self.run_guard(command, script)
+        self.assertEqual(decision, expected, reason)
+        self.assertIn(reason_part, reason)
+        return reason
+
+
+class GuardPreEndToEnd(GuardRepo):
+    def test_push_denied(self):
+        self.profile(FILLED_PROFILE)
+        self.assertDecision("deny", PUSH_REASON, "git push origin main")
+
+    def test_guarded_commit_of_never_file_denied(self):
+        self.profile(FILLED_PROFILE)
+        self.stage("CLAUDE.local.md")
+        reason = self.assertDecision("deny", NEVER_REASON, 'git commit -m "docs: add notes"')
+        self.assertIn("CLAUDE.local.md", reason)
+
+    def test_guarded_commit_bad_message_denied(self):
+        self.profile(FILLED_PROFILE)
+        self.stage("src/a.txt")
+        self.assertDecision("deny", FORMAT_REASON, 'git commit -m "update stuff"')
+
+    def test_guarded_commit_forbidden_trailer_denied(self):
+        self.profile(FILLED_PROFILE)
+        self.stage("src/a.txt")
+        self.assertDecision("deny", TRAILER_REASON,
+                            'git commit -m "feat: a" -m "Co-Authored-By: Someone <a@example.com>"')
+
+    def test_guarded_commit_needing_a_human_asks(self):
+        self.profile(FILLED_PROFILE)
+        self.stage(".github/workflows/ci.yml")
+        reason = self.assertDecision("ask", HUMAN_FILES_REASON, 'git commit -m "test: run the suite in CI"')
+        self.assertIn(".github/workflows/ci.yml", reason)
+
+    def test_guarded_clean_commit_allowed(self):
+        self.profile(FILLED_PROFILE)
+        self.stage("src/a.txt")
+        self.assertDecision("allow", ALLOW_REASON, 'git commit -m "feat: add a"')
+
+    def test_not_guarded_commit_asks(self):
+        self.profile(NOT_GUARDED_PROFILE)
+        self.stage("src/a.txt")
+        self.assertDecision("ask", NOT_GUARDED_REASON, 'git commit -m "feat: add a"')
+
+    def test_codex_push_denied(self):
+        self.profile(FILLED_PROFILE)
+        self.assertDecision("deny", PUSH_REASON, "git push origin main", CODEX)
+
+    def test_codex_turns_ask_into_deny(self):
+        self.profile(NOT_GUARDED_PROFILE)
+        self.stage("src/a.txt")
+        reason = self.assertDecision("deny", CODEX_ASK_REASON, 'git commit -m "feat: add a"', CODEX)
+        self.assertIn(NOT_GUARDED_REASON, reason)
+
+    # Issue #7: a guarded profile whose "never committed" rule cannot be read must not allow commits.
+    def test_issue7_reworded_never_label_fails_closed(self):
+        reason = self.assertDecision("deny", INVALID_CONFIG_REASON, self.setup_issue7_reworded())
+        self.assertIn("never_commits: unknown key", reason)
+        self.assertIn("pact doctor", reason)
+
+    def test_no_block_denies_commits(self):
+        self.profile(LEGACY_PROFILE)
+        self.stage("src/a.txt")
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+
+    def test_raw_template_denies_commits(self):
+        self.profile(read_template())
+        self.stage("src/a.txt")
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+
+    def test_invalid_block_keeps_valid_secret_files(self):
+        self.profile(REWORDED_PROFILE)
+        self.assertDecision("deny", SECRET_REASON, "cat config/prod.yml")
+
+    def test_profile_that_would_crash_the_parser_fails_closed(self):
+        self.profile(FILLED_PROFILE.replace("commit_message: ^(feat|fix|docs|test)(\\([a-z]+\\))?: .+",
+                                            "commit_message: a{99999999999}"))
+        self.stage("src/a.txt")
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+        self.assertDecision("deny", SECRET_REASON, "cat config/prod.yml")
+
+    def test_latin1_profile_fails_closed(self):
+        path = os.path.join(self.repo, ".pact", "PROFILE.md")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "wb") as f:
+            f.write(FILLED_PROFILE.replace("demo", "démo").encode("latin-1"))
+        self.stage("src/a.txt")
+        reason = self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+        self.assertIn("UTF-8", reason)
+        self.assertDecision("deny", SECRET_REASON, "cat app/release.jks")
+
+    def test_profile_path_not_a_readable_file_fails_closed(self):
+        self.stage("src/a.txt")
+        pact = os.path.join(self.repo, ".pact")
+        os.makedirs(os.path.join(pact, "PROFILE.md"))  # a directory
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+        os.rmdir(os.path.join(pact, "PROFILE.md"))
+        os.symlink(os.path.join(pact, "missing.md"), os.path.join(pact, "PROFILE.md"))  # dangling symlink
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "feat: add a"')
+
+    def test_codex_invalid_block_denies_commits(self):
+        self.stage("CLAUDE.local.md")
+        self.profile(REWORDED_PROFILE)
+        self.assertDecision("deny", INVALID_CONFIG_REASON, 'git commit -m "docs: add notes"', CODEX)
+
+
+class ProfileCommands(GuardRepo):
+    """`pact-claude project-settings` and `doctor`, `pact doctor`, run in the temporary repository."""
+
+    def run_cmd(self, *args):
+        r = subprocess.run(list(args), env=self.env, cwd=self.repo, capture_output=True, text=True, timeout=30)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_permissions_refuses_invalid_block(self):
+        self.profile(REWORDED_PROFILE)
+        code, out, err = self.run_cmd(sys.executable, "-I", CLAUDE, "project-settings", "--yes")
+        self.assertNotEqual(code, 0)
+        self.assertIn("nothing written", err)
+        self.assertIn("never_commits: unknown key", err)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, ".claude", "settings.local.json")))
+
+    def test_permissions_writes_secret_denies(self):
+        self.profile(FILLED_PROFILE)
+        code, out, err = self.run_cmd(sys.executable, "-I", CLAUDE, "project-settings", "--yes")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(self.repo, ".claude", "settings.local.json"), encoding="utf-8") as f:
+            deny = json.load(f)["permissions"]["deny"]
+        self.assertEqual(deny, ["Read(**/*.jks)", "Read(**/.env*)", "Read(/config/prod.yml)"])
+
+    def test_doctor_valid_prints_effective_rules(self):
+        self.profile(FILLED_PROFILE)
+        code, out, err = self.run_cmd(sys.executable, "-I", CLAUDE, "doctor")
+        self.assertEqual(code, 0, err)
+        self.assertIn(": valid", out)
+        self.assertIn("agent commits: guarded", out)
+        self.assertIn("never committed by agents: .pact/, CLAUDE.local.md, .claude/", out)
+        self.assertIn("secret files (never read): *.jks, *.keystore, *.p12, *.jks, .env*, config/prod.yml", out)
+        self.assertIn("session reminder: 24h / $12.5", out)
+
+    def test_doctor_invalid_exits_non_zero(self):
+        self.profile(REWORDED_PROFILE)
+        code, out, err = self.run_cmd(sys.executable, "-I", CLAUDE, "doctor")
+        self.assertEqual(code, 1, err)
+        self.assertIn("invalid (2)", out)
+        self.assertIn("never_commits: unknown key", out)
+        self.assertIn("agent commits: denied until the config is valid", out)
+
+    def test_doctor_suggests_block_for_legacy_prose(self):
+        self.profile(LEGACY_PROFILE)
+        code, out, _ = self.run_cmd(sys.executable, "-I", CLAUDE, "doctor")
+        self.assertEqual(code, 1)
+        self.assertIn("Suggested block", out)
+        self.assertIn("    never_commit: .pact/, CLAUDE.local.md, .claude/", out)
+
+    def test_pact_doctor_exit_code(self):
+        self.profile(REWORDED_PROFILE)
+        self.assertEqual(self.run_cmd("bash", os.path.join(ROOT, "bin", "pact"), "doctor")[0], 1)
+        self.profile(FILLED_PROFILE)
+        code, _, err = self.run_cmd("bash", os.path.join(ROOT, "bin", "pact"), "doctor")
+        self.assertEqual(code, 0, err)
+
+
+class NoProfileEndToEnd(GuardRepo):
+    """A git repository without .pact/PROFILE.md."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ("id_rsa", "server.pem", ".env"):
+            self.write(name, "placeholder\n")
+
+    def test_push_denied(self):
+        self.assertDecision("deny", PUSH_REASON, "git push origin main")
+
+    def test_keystore_denied(self):
+        self.assertDecision("deny", SECRET_REASON, "cat app/release.jks")
+
+    def test_commit_not_checked(self):
+        self.stage("src/a.txt")
+        self.assertEqual(self.run_guard('git commit -m "anything"'), (None, ""))
+
+    # Issue #9: without a PROFILE, only keystores are protected.
+    @unittest.expectedFailure
+    def test_issue9_no_profile_dotenv_denied(self):
+        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["dotenv"])
+
+    @unittest.expectedFailure
+    def test_issue9_no_profile_ssh_key_denied(self):
+        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["ssh_key"])
+
+    @unittest.expectedFailure
+    def test_issue9_no_profile_pem_denied(self):
+        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["pem"])
+
+
+class KnownGapPrerequisites(GuardRepo):
+    """Each known-gap scenario runs without crashing, outside `expectedFailure` (see module docstring)."""
+
+    def test_issue8_scenarios_run(self):
+        for cmd in ISSUE8_COMMANDS.values():
+            with self.subTest(cmd=cmd):
+                pc.secret_path(cmd, None)
+
+    def test_issue9_scenarios_run(self):
+        for cmd in ISSUE9_COMMANDS.values():
+            with self.subTest(cmd=cmd):
+                self.assertRunsCleanly(cmd)
+
+    def test_issue10_ask_rules_exist(self):
+        self.assertTrue(pc.USER_ASK)
+        for tool in ISSUE10_TOOLS.values():
+            mcp_asked(tool)
+
+    def test_issue14_scenario_runs(self):
+        pc.remote_write(ISSUE14_COMMAND)
+        self.assertRunsCleanly(ISSUE14_COMMAND)
+
+
+if __name__ == "__main__":
+    unittest.main()

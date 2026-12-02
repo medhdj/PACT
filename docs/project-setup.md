@@ -59,10 +59,11 @@ Fill .pact/PROFILE.md (in the main checkout) for this repository.
 - Risk zones: auth, payment, personal data, security, CI/release, data migrations, and anything
   this codebase treats as critical.
 - Conventions: architecture pattern, naming, testing style, anything a newcomer gets wrong; the languages used (conversation, PACT files, tickets, code).
-- Git rules: base branch, branch naming, whether .pact/ is committed or local, the commit
-  message format as a regex (from the project's conventions and git history), files agents never
-  commit, risk-zone and hot-file paths as globs, secret files agents must never read.
-  Keep "never push" and "Agent commits: human approval"; the human decides on "guarded".
+- Git rules: base branch, branch naming, whether .pact/ is committed or local. In the ```pact
+  block, replace every <fill>: the commit message format as a regex (from the project's conventions
+  and git history), forbidden trailers, files agents never commit, risk-zone and hot-file paths as
+  globs, secret files agents must never read (files, not environment variables); `none` when empty.
+  Keep "never push" and "agent_commits: human"; the human decides on "guarded".
 - Shared tools: the shared tools agents may use on this project (ticketing, wiki, observability,
   remote config, chat), read-only by default; list exceptions only when the human gives them.
 - Keep the whole file to one screen. Mark anything you are unsure about with (?).
@@ -70,7 +71,8 @@ Do not modify anything else in the repository. Show me the result.
 ```
 
 Then **read the profile yourself** and fix it. Every agent will trust it, so mistakes here spread
-everywhere.
+everywhere. Run `pact doctor`: it reports the guard config as `valid` or lists each error with its
+line, then prints the rules in force. Until the block is valid, every `git commit` by an agent is refused.
 
 ### What a good profile looks like
 

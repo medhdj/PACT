@@ -162,8 +162,8 @@ past either limit:
 PACT: session 8d 8h / $258.96 — run /pact-handoff and start a fresh session
 ```
 
-- Limits: 48 hours or $100 by default. A PROFILE may change them with two optional lines,
-  `- Session reminder after (hours): <n>` and `- Session reminder after (USD): <n>`.
+- Limits: 48 hours or $100 by default. A PROFILE may change them with two optional keys of its
+  ```` ```pact ```` block, `reminder_hours: <n>` and `reminder_usd: <n>`.
 - Silent below the limits and on any error; it never blocks the turn. `pact doctor` shows whether it is installed.
 - The session is the one `--session current` resolves (the hook passes its session id), with its
   sub-agents. Age runs from its first to its last record; cost uses the same reader and price table as

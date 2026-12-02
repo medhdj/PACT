@@ -7,7 +7,7 @@
   pact-claude project-settings [--yes]
   pact-claude doctor
 
-The guard reads the project's PROFILE ("Git rules for agents"). It never prints secret values.
+The guard reads the project's PROFILE (its ```pact guard config block). It never prints secret values.
 """
 import difflib
 import fnmatch
@@ -119,53 +119,208 @@ def main_checkout(cwd):
 
 # ---------------------------------------------------------------- PROFILE
 
-class Profile:
-    def __init__(self, text):
-        self.guarded = (self._value(text, "Agent commits:") or "").lower().startswith("guarded")
-        regex = self._items(text, "Commit message")
-        self.message_re = regex[0] if regex else None
-        self.trailers = [t.strip(" `") for t in (self._value(text, "Commit trailers forbidden:") or "").split(",")
-                         if t.strip(" `")]
-        self.never = self._items(text, "Never committed by agents:")
-        self.human = self._items(text, "Commit needs a human")
-        self.secrets = self._items(text, "Secret files (never read):")
-        self.reminder_hours = self._number(text, "Session reminder after (hours):")
-        self.reminder_cost = self._number(text, "Session reminder after (USD):")
+# The guard config is the PROFILE's one ```pact block: one `key: value` per line, raw values; lists are
+# comma-separated, `none` = empty; an indented line continues a list (joined with a space; other keys
+# are one line); whole lines starting with # are comments. A session past either reminder limit should hand off.
+REMINDER_HOURS, REMINDER_COST = 48, 100
+# key: (kind, required, default). A new key is one row.
+CONFIG_KEYS = {
+    "version": ("version", True, None),
+    "agent_commits": ("mode", True, None),
+    "commit_message": ("regex", True, None),
+    "forbidden_trailers": ("names", True, None),
+    "never_commit": ("globs", True, None),
+    "needs_human": ("globs", True, None),
+    "secret_files": ("files", True, None),
+    "reminder_hours": ("number", False, REMINDER_HOURS),
+    "reminder_usd": ("number", False, REMINDER_COST),
+}
+LIST_KINDS = ("names", "globs", "files")
+PLACEHOLDER_RE = re.compile(r"^<.*>$")
+ENV_VAR_RE = re.compile(r"^[A-Z][A-Z0-9]*_[A-Z0-9_]+$")
 
-    @staticmethod
-    def _block(text, label):
-        lines = text.splitlines()
+
+def check_value(kind, value):
+    """(parsed value, problems) for one raw value of the given kind."""
+    if kind == "version":
+        return (1, []) if value == "1" else (None, ["unsupported version (this PACT reads version 1)"])
+    if kind == "mode":
+        return (value, []) if value in ("human", "guarded") else (None, ["must be human or guarded"])
+    if kind == "regex":
+        if value == "none":
+            return None, []
+        try:
+            re.compile(value)
+        except Exception as e:  # re.error, but also OverflowError, RecursionError…: never crash the guard
+            return None, ["invalid regex (%s: %s)" % (type(e).__name__, e)]
+        return value, []
+    if kind == "number":
+        try:
+            n = float(value)
+        except ValueError:
+            n = 0
+        return (n, []) if n > 0 else (None, ["must be a number > 0"])
+    if value == "none":
+        return [], []
+    items, problems = [], []
+    for item in (x.strip() for x in value.split(",")):
+        if not item:
+            problems.append("empty list item (stray comma?)")
+        elif "`" in item:
+            problems.append("%s: no backticks: write the raw value" % item)
+        elif PLACEHOLDER_RE.match(item):
+            problems.append("placeholder %s: fill it in" % item)
+        elif kind == "names" and not re.match(r"^[A-Za-z][A-Za-z0-9-]*$", item):
+            problems.append("%r is not a trailer name" % item)
+        elif kind != "names" and re.search(r"\s", item):
+            problems.append("%r: a glob has no spaces" % item)
+        elif kind == "files" and ENV_VAR_RE.match(item):
+            problems.append("%s: this is an environment variable, not a file" % item)
+        else:
+            items.append(item)
+    return items, problems
+
+
+def parse_config(text):
+    """(config, errors) from the PROFILE's ```pact block. Errors read "line N: key: problem". An invalid
+    value is left out of the config, except a list's valid items: secret checks never get weaker."""
+    lines = text.splitlines()
+    starts = [i for i, line in enumerate(lines) if re.match(r"^```pact\s*$", line)]
+    if len(starts) != 1:
+        # With several blocks, keep the valid secret files of each: secret checks never get weaker.
+        secrets = [s for a, b in zip(starts, starts[1:] + [len(lines)])
+                   for s in parse_config("\n".join(lines[a:b]))[0].get("secret_files") or []]
+        return ({"secret_files": secrets} if secrets else {}), [
+            "%s ```pact block in the PROFILE (exactly one is needed)" % ("no" if not starts else "more than one")]
+    raw, errors, cur = {}, [], None  # raw: key -> [line number, value]; cur: the entry an indented line continues
+    for n in range(starts[0] + 1, len(lines)):
+        line = lines[n]
+        if line.strip().startswith("```"):
+            break
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in " \t":
+            if cur and CONFIG_KEYS[cur[2]][0] not in LIST_KINDS:
+                errors.append("line %d: %s: write the value on one line (only lists continue on indented lines)"
+                              % (n + 1, cur[2]))
+            elif cur:
+                cur[1] = (cur[1] + " " + line.strip()).strip()
+            elif cur is None:
+                errors.append("line %d: indented line with no key above" % (n + 1))
+            continue
+        m = re.match(r"^([A-Za-z0-9_-]+)\s*:(.*)$", line)
+        cur = False  # continuations of a rejected line are ignored
+        if not m:
+            errors.append("line %d: not `key: value`" % (n + 1))
+        elif m.group(1) not in CONFIG_KEYS:
+            errors.append("line %d: %s: unknown key (known: %s)" % (n + 1, m.group(1), ", ".join(CONFIG_KEYS)))
+        elif m.group(1) in raw:
+            errors.append("line %d: %s: duplicate key (first on line %d)" % (n + 1, m.group(1), raw[m.group(1)][0]))
+        else:
+            cur = raw[m.group(1)] = [n + 1, m.group(2).strip(), m.group(1)]
+    else:
+        errors.append("the ```pact block is not closed")
+    cfg = {}
+    for key, (kind, required, default) in CONFIG_KEYS.items():
+        if key not in raw:
+            if required:
+                errors.append("%s: missing (write `%s: none` for no value)" % (key, key) if kind in LIST_KINDS
+                              else "%s: missing" % key)
+            else:
+                cfg[key] = default
+            continue
+        n, value = raw[key][:2]
+        parsed, problems = None, []
+        if not value:
+            problems = ["empty (write none for no value)"]
+        elif "`" in value and kind not in LIST_KINDS:  # lists check each item
+            problems = ["no backticks: write the raw value"]
+        elif PLACEHOLDER_RE.match(value):
+            problems = ["placeholder %s: fill it in" % value]
+        else:
+            parsed, problems = check_value(kind, value)
+        errors += ["line %d: %s: %s" % (n, key, p) for p in problems]
+        if not problems or (kind in LIST_KINDS and parsed):
+            cfg[key] = parsed
+    if cfg.get("agent_commits") == "guarded" and "commit_message" in cfg and cfg["commit_message"] is None:
+        errors.append("line %d: commit_message: none is allowed only with agent_commits: human"
+                      % raw["commit_message"][0])
+    return cfg, errors
+
+
+class Profile:
+    def __init__(self, text, error=None):
+        """`error`: the PROFILE could not be read. Never raises: the guard must not crash open."""
+        try:
+            cfg, self.errors = ({}, [error]) if error else parse_config(text)
+        except Exception as e:
+            cfg, self.errors = {}, ["the guard config could not be checked (%s: %s)" % (type(e).__name__, e)]
+        self.guarded = cfg.get("agent_commits") == "guarded"
+        self.message_re = cfg.get("commit_message")
+        self.trailers = cfg.get("forbidden_trailers") or []
+        self.never = cfg.get("never_commit") or []
+        self.human = cfg.get("needs_human") or []
+        self.secrets = cfg.get("secret_files") or []
+        self.reminder_hours = cfg.get("reminder_hours", REMINDER_HOURS)
+        self.reminder_cost = cfg.get("reminder_usd", REMINDER_COST)
+
+
+# Old prose format ("- Agent commits: …" lines), read only by `pact doctor` to suggest a ```pact block.
+# Remove in the next minor release.
+LEGACY_LABELS = [("agent_commits", "Agent commits:"), ("commit_message", "Commit message"),
+                 ("forbidden_trailers", "Commit trailers forbidden:"), ("never_commit", "Never committed by agents:"),
+                 ("needs_human", "Commit needs a human"), ("secret_files", "Secret files (never read):"),
+                 ("reminder_hours", "Session reminder after (hours):"), ("reminder_usd", "Session reminder after (USD):")]
+
+
+def legacy_block(text):
+    """A ```pact block built from the old prose rules, or None if the PROFILE has none of them."""
+    lines, out = text.splitlines(), []
+    for key, label in LEGACY_LABELS:
         for i, line in enumerate(lines):
             if line.startswith("- " + label):
                 block = [line]
                 for nxt in lines[i + 1:]:
-                    if nxt.startswith("  ") and not nxt.lstrip().startswith("- "):
-                        block.append(nxt.strip())
-                    else:
+                    if not (nxt.startswith("  ") and not nxt.lstrip().startswith("- ")):
                         break
-                return " ".join(block)
-        return None
-
-    def _value(self, text, label):
-        block = self._block(text, label)
-        return block.split(":", 1)[1].strip() if block and ":" in block else None
-
-    def _number(self, text, label):
-        m = re.match(r"\$?\s*(\d+(?:\.\d+)?)", self._value(text, label) or "")
-        return float(m.group(1)) if m else None
-
-    def _items(self, text, label):
-        block = self._block(text, label)
-        return re.findall(r"`([^`]+)`", block) if block else []
+                    block.append(nxt.strip())
+                _, colon, value = " ".join(block).partition(":")
+                if not colon:
+                    break
+                value = value.strip()
+                items = re.findall(r"`([^`]+)`", value)
+                if key == "agent_commits":
+                    value = "guarded" if value.lower().startswith("guarded") else "human"
+                elif key == "forbidden_trailers":
+                    value = ", ".join(t.strip(" `") for t in value.split(",")
+                                      if t.strip(" `") and t.strip(" `").lower() != "none") or "none"
+                elif key.startswith("reminder_"):
+                    m = re.match(r"\$?\s*(\d+(?:\.\d+)?)", value)
+                    value = m.group(1) if m else None
+                else:
+                    value = (items[0] if key == "commit_message" else ", ".join(items)) if items else "none"
+                if value:
+                    out.append("%s: %s" % (key, value))
+                break
+    return "```pact\nversion: 1\n" + "\n".join(out) + "\n```" if out else None
 
 
 def load_profile(top):
     main = main_checkout(top)
     path = os.path.join(main, ".pact", "PROFILE.md") if main else None
-    if not path or not os.path.isfile(path):
+    # lexists: a directory, dangling symlink or loop named PROFILE.md is an invalid config, not "no PROFILE"
+    if not path or not os.path.lexists(path):
         return None
-    with open(path, encoding="utf-8") as f:
-        return Profile(f.read())
+    return Profile(*read_profile(path))
+
+
+def read_profile(path):
+    """(text, error): an unreadable or non-UTF-8 PROFILE is an invalid config, not a crash."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read(), None
+    except (OSError, UnicodeError) as e:
+        return "", "the PROFILE cannot be read as UTF-8 text (%s: %s)" % (type(e).__name__, e)
 
 
 def matches(path, pattern):
@@ -318,14 +473,8 @@ def parse_commit(toks):
 def check_message(msg, prof):
     problems = []
     first = msg.strip().splitlines()[0] if msg.strip() else ""
-    if prof.message_re:
-        try:
-            ok = re.search(prof.message_re, first)
-        except re.error:
-            ok = True
-            problems.append("the PROFILE commit regex is invalid; fix the PROFILE")
-        if not ok:
-            problems.append("first line %r does not match the project format `%s`" % (first, prof.message_re))
+    if prof.message_re and not re.search(prof.message_re, first):
+        problems.append("first line %r does not match the project format `%s`" % (first, prof.message_re))
     for t in prof.trailers:
         if re.search(r"(?im)^\s*" + re.escape(t) + r"\s*:", msg):
             problems.append("forbidden trailer `%s:`" % t)
@@ -438,6 +587,10 @@ def guard_pre():
     if not ctx:
         return
     info, top, prof = ctx
+    if prof.errors:
+        return decide("deny", "PACT commit guard: this project's PROFILE has no valid ```pact guard config (%s). "
+                              "Every `git commit` is denied until it is fixed: stop and ask the human to run "
+                              "`pact doctor`." % "; ".join(prof.errors))
     if not prof.guarded:
         return decide("ask", "PACT: this project's PROFILE requires human approval for agent commits.")
     if info is None:
@@ -510,10 +663,6 @@ def guard_post():
 
 # ---------------------------------------------------------------- session reminder
 
-# A session past either limit should hand off (roles/handoff.md). A PROFILE may set its own limits.
-REMINDER_HOURS, REMINDER_COST = 48, 100
-
-
 def load_metrics():
     path = os.path.join(PACT_HOME, "bin", "pact-metrics")
     loader = importlib.machinery.SourceFileLoader("pact_metrics", path)
@@ -545,8 +694,8 @@ def session_reminder():
             return
         age, cost = m.session_usage(files, "codex" if AGENT == "codex" else "claude")
         prof = load_profile(inp.get("cwd") or os.getcwd())
-        hours = prof.reminder_hours if prof and prof.reminder_hours is not None else REMINDER_HOURS
-        limit = prof.reminder_cost if prof and prof.reminder_cost is not None else REMINDER_COST
+        hours = prof.reminder_hours if prof else REMINDER_HOURS
+        limit = prof.reminder_cost if prof else REMINDER_COST
         if age > hours * 3600 or cost > limit:
             handoff = "$pact-handoff" if AGENT == "codex" else "/pact-handoff"
             print(json.dumps({"systemMessage": "PACT: session %s / $%.2f — run %s and start a fresh session"
@@ -666,10 +815,12 @@ def project_settings(yes):
     if not main:
         die("not inside a git repository")
     prof_path = os.path.join(main, ".pact", "PROFILE.md")
-    if not os.path.isfile(prof_path):
+    if not os.path.lexists(prof_path):
         die("no %s; run: pact init" % prof_path)
-    with open(prof_path, encoding="utf-8") as f:
-        prof = Profile(f.read())
+    prof = Profile(*read_profile(prof_path))
+    if prof.errors:
+        die("the PROFILE's ```pact guard config is invalid; nothing written:\n  %s\nRun `pact doctor`."
+            % "\n  ".join(prof.errors))
     rel = ".claude/settings.local.json"
     if git(main, "ls-files", "--error-unmatch", rel) is not None:
         die("%s is tracked by git; PACT writes only local, untracked settings" % rel)
@@ -715,13 +866,28 @@ def doctor():
     if not main:
         return
     prof_path = os.path.join(main, ".pact", "PROFILE.md")
-    if not os.path.isfile(prof_path):
+    if not os.path.lexists(prof_path):
         return
-    with open(prof_path, encoding="utf-8") as f:
-        prof = Profile(f.read())
-    print("Project agent commits: %s" % ("guarded" if prof.guarded else "human approval"))
-    if prof.guarded and not prof.message_re:
-        print("  warning: no 'Commit message (regex…)' line in the PROFILE")
+    text, error = read_profile(prof_path)
+    prof = Profile(text, error)
+    print("Project guard config (%s): %s" % (prof_path, "valid" if not prof.errors
+                                             else "invalid (%d)" % len(prof.errors)))
+    for e in prof.errors:
+        print("  " + e)
+    suggestion = legacy_block(text) if prof.errors and "```pact" not in text else None
+    if suggestion:
+        print("  Suggested block, from the PROFILE's old rule lines: check it, paste it under 'Git rules for "
+              "agents', delete the old lines:")
+        print("\n".join("    " + line for line in suggestion.splitlines()))
+    print("Effective rules:")
+    print("  agent commits: %s" % ("denied until the config is valid" if prof.errors
+                                   else "guarded" if prof.guarded else "human approval"))
+    print("  commit message: %s" % (prof.message_re or "(no check)"))
+    print("  forbidden trailers: %s" % (", ".join(prof.trailers) or "none"))
+    print("  never committed by agents: %s" % (", ".join(prof.never) or "none"))
+    print("  commits needing a human: %s" % (", ".join(prof.human) or "none"))
+    print("  secret files (never read): %s" % ", ".join(["*" + e for e in SECRET_EXTENSIONS] + prof.secrets))
+    print("  session reminder: %gh / $%g" % (prof.reminder_hours, prof.reminder_cost))
     local = load_json(os.path.join(main, ".claude", "settings.local.json"))
     lp = local.get("permissions", {})
     pact_dir = os.path.join(main, ".pact")
@@ -730,6 +896,7 @@ def doctor():
     stale = one_off_rules(lp.get("allow", []))
     if stale:
         print("  %d one-off allow rules in .claude/settings.local.json (one command each; safe to delete)" % len(stale))
+    return 1 if prof.errors else 0
 
 
 def main():
@@ -747,7 +914,7 @@ def main():
     elif cmd == "project-settings":
         project_settings(yes)
     elif cmd == "doctor":
-        doctor()
+        sys.exit(doctor())
     else:
         print(__doc__.strip())
         sys.exit(1)

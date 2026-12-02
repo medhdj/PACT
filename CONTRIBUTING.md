@@ -70,6 +70,7 @@ Run them from the repository root before opening a pull request; CI runs the sam
 bash -n bin/pact
 python3 -m py_compile bin/pact-claude bin/pact-codex bin/pact-metrics
 python3 .github/scripts/check_links.py
+python3 -m unittest discover -s tests -v
 ```
 
 If you change `bin/`, also run `pact install` and `pact doctor` on your machine and describe what you

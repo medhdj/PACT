@@ -12,10 +12,12 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: bash -n bin/pact
       - name: Python syntax
         run: python3 -m py_compile bin/pact-claude bin/pact-codex bin/pact-metrics
       - name: Markdown links
         run: python3 .github/scripts/check_links.py
+      - name: Guard tests
+        run: python3 -m unittest discover -s tests -v
