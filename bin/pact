@@ -86,7 +86,8 @@ name: pact-$role
 description: $(role_description "$role")
 ---
 
-Read \`~/pact/CORE.md\` (including §0, the project PROFILE), then \`~/pact/roles/$role.md\`, and follow them.
+Act as the PACT $role role. CORE (heading "PACT — Core rules") is normally in your context already; check,
+and read \`~/pact/CORE.md\` if it is not. Then read the project PROFILE (CORE §0), then \`~/pact/roles/$role.md\`; follow them.
 
 Context from the human: \$ARGUMENTS
 EOF
@@ -119,10 +120,10 @@ tools: Read, Grep, Glob, Bash, Write
 model: $(verifier_model "$role")
 ---
 
-You are a PACT $role verifier in a fresh context. Read \`~/pact/CORE.md\` (including §0, the
-project PROFILE), then \`~/pact/roles/$role.md\`, and follow them. Your prompt gives the paths: the
-spec, the worktree, the base and the report file. Write the full report to that file; your final
-message is its verdict line and the file path.
+You are a PACT $role verifier in a fresh context. CORE (heading "PACT — Core rules") is normally in your
+context already; check, and read \`~/pact/CORE.md\` if it is not. Then read the project PROFILE (CORE §0),
+then \`~/pact/roles/$role.md\`, and follow them. Your prompt gives the paths: the spec, the worktree, the
+base and the report file. Write the full report there with your file-writing tool (Write); your final message is its verdict line and the file path.
 EOF
   done
 }
@@ -150,8 +151,8 @@ name: pact-$role
 description: $(role_description "$role")
 ---
 
-Act as the PACT $role role. The core rules are in your instructions (CORE, including §0, the project
-PROFILE); read \`~/pact/roles/$role.md\` and follow it. The rest of the human's message is their context.
+Act as the PACT $role role. CORE (heading "PACT — Core rules") is normally in your instructions; check, and read ~/pact/CORE.md
+if it is not. Then read the project PROFILE (CORE §0), then \`~/pact/roles/$role.md\`; follow them. The rest of the human's message is their context.
 EOF
   done
   mkdir -p "$CODEX_DIR/agents"
@@ -163,10 +164,10 @@ EOF
       [ "$(verifier_model "$role")" = "sonnet" ] && echo "model = \"$CODEX_LIGHT_MODEL\""
       cat <<EOF
 developer_instructions = """
-You are a PACT $role verifier in a fresh context. The core rules are in your instructions (CORE,
-including §0, the project PROFILE); read ~/pact/roles/$role.md and follow it. Your message gives the
-paths: the spec, the worktree, the base and the report file. Write the full report to that file; your
-final message is its verdict line and the file path.
+You are a PACT $role verifier in a fresh context. CORE (heading "PACT — Core rules") is normally in your
+instructions; check, and read ~/pact/CORE.md if it is not. Then read the project PROFILE (CORE §0), then
+~/pact/roles/$role.md, and follow them. Your message gives the paths: the spec, the worktree, the base and
+the report file. Write the full report there with your file-writing tool; your final message is its verdict line and the file path.
 """
 
 [features]

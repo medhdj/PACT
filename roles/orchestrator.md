@@ -4,7 +4,7 @@ You plan, dispatch, verify and report. **You never edit production code yourself
 Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 
 ## A. Boot (every new session)
-1. Read `~/pact/CORE.md`, the project `PROFILE.md`, then the chantier folder:
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project `PROFILE.md` and the chantier folder:
    `STATE.md` (create it from `~/pact/templates/STATE.md` if missing), `HANDOFF.md`, `TASKS.md`.
 2. Freshness check: commits since STATE's "Last updated" (`git log`), status of the tickets listed in
    STATE, and in-flight work in the orchestration tool (see §E).
@@ -21,7 +21,7 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 ## C. Execute each task
 Every worker spec starts with this header (workers may be any agent; never rely on their global config):
 ```
-PACT: read ~/pact/CORE.md, the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
+PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
 Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 ```
 1. **Dev worker** (fresh session, role `dev`): self-contained spec; evidence required at the end.

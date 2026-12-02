@@ -4,7 +4,7 @@
 If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, go to
 *After the pull request* in `feature.md` instead.
 
-1. Read `~/pact/CORE.md` and the project PROFILE.
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE.
 2. Understand the bug (ticket with its comments, remote links and linked tickets, logs, steps).
    Find the root cause, not just the symptom.
 3. **Reproduce first:** write a test that fails because of the bug; show it failing. Write

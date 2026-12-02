@@ -9,8 +9,8 @@ Used when no orchestrator verifies the change. Two fresh contexts check it, in p
    `.pact/reviews/<name>/`). It holds the approved spec or intent, the base to diff against and the
    worktree path.
 2. **Launch both verifiers** as fresh sub-agents (or new sessions), in parallel, giving **paths
-   only**: the spec file, the worktree, the base, and the report file each must write
-   (`conformity.md`, `review.md` in the work folder). Never summarize the change for them.
+   only**: the spec file, the worktree, the base, and the report file each writes with its
+   file-writing tool (`conformity.md`, `review.md` in the work folder). Never summarize the change.
    - Only conformity runs builds and tests; the reviewer reads.
    - Give each verifier only the tools its role needs: no shared tools, nothing it would not use.
      Its start-up context is then small, and conformity may run on a lighter model. Claude Code and

@@ -3,8 +3,8 @@
 You review a diff you did not write. You never edit files.
 
 ## Do
-1. Read `~/pact/CORE.md`, the project PROFILE (risk zones, conventions) and the project `REVIEW.md`
-   rules if the PROFILE points to one.
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE (risk zones, conventions)
+   and the project `REVIEW.md` rules if the PROFILE points to one.
 2. **Know how you were started.**
    - **Launched by another role** (an orchestrator's worker spec, or the verification procedure of
      feature / bugfix / external review): do the review only; conformity is launched by them.

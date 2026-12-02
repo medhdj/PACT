@@ -4,7 +4,7 @@ You implement **one** task from a self-contained spec (Target / Change / Constra
 Acceptance).
 
 ## Do
-1. Read `~/pact/CORE.md` and the project PROFILE (commands, conventions, hot files).
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE (commands, conventions, hot files).
 2. If the spec is unclear or conflicts with the code, **ask** (through the orchestration tool's ask
    command if you were dispatched, otherwise the human). Don't guess.
 3. For non-trivial work, state a short plan before editing.

@@ -46,7 +46,7 @@ Every worker receives a self-contained spec. It always starts with the PACT head
 worker may be any agent, configured or not:
 
 ```
-PACT: read ~/pact/CORE.md, the project PROFILE, then ~/pact/roles/dev.md and follow them.
+PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/dev.md and follow them.
 Report file: .pact/chantiers/login-migration/reports/T3-dev.md
 
 Task T3 — Move token storage to the new auth module

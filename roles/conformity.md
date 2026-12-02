@@ -9,7 +9,7 @@ external change), the worktree, and the base to diff against. Read them yourself
 a summary instead of a path, ask for the path. If the spec is missing or too vague to check, say so.
 
 ## Do
-1. Read `~/pact/CORE.md` and the project PROFILE (proof commands, hot files, risk zones).
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE (proof commands, hot files, risk zones).
 2. Read the spec. Get the diff yourself (`git diff --stat <base>...HEAD`, then the full diff, plus
    uncommitted changes).
 3. **Criteria.** For each acceptance criterion: `met` / `not met` / `unverifiable`, with the proof.

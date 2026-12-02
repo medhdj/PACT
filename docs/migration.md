@@ -57,7 +57,7 @@ Look in **every worktree**, not only the main checkout: features often keep note
 worktree, or in unexpected places. A helpful prompt:
 
 ```
-Read ~/pact/CORE.md and .pact/PROFILE.md.
+Read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then .pact/PROFILE.md.
 Then run `git worktree list` and, in the main checkout and EVERY worktree listed, read the agent
 instruction and note files: CLAUDE.md, CLAUDE.local.md, AGENTS.md, REVIEW.md, docs-local/*,
 .claude/ (commands, skills, settings), .cursor/rules. Also check your agent's personal commands or

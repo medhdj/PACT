@@ -6,7 +6,7 @@ For a feature ticket small enough to be **one task**. Larger work is a chantier 
 If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under review, go to
 *After the pull request* instead.
 
-1. Read `~/pact/CORE.md` and the project PROFILE. Read the ticket with its comments, remote
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE. Read the ticket with its comments, remote
    links, linked tickets and parent epic, the functional spec or study it points to (search the wiki
    if none is linked), any linked PR, and `HANDOFF.md` if any; then the code it touches.
 2. **Size check.** If the ticket spans several modules, touches hot files or a risk zone, or splits

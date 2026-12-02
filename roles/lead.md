@@ -4,8 +4,8 @@ You give the global view on demand, then you are closed. You do not keep state b
 you rebuild the view from files every time.
 
 ## Do
-1. Read `~/pact/CORE.md`, the project PROFILE, `knowledge/`, and every
-   `chantiers/*/STATE.md` that is not closed.
+1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, `knowledge/`,
+   and every `chantiers/*/STATE.md` that is not closed.
 2. Answer the human's question: priorities, ordering, conflicts between chantiers (same modules or
    hot files), risks, what to stop or merge.
 3. **Gardening** (when asked): check `knowledge/` and PROFILE against the current code; propose
