@@ -51,17 +51,18 @@ TABLES_BEGIN, TABLES_END = "# PACT:BEGIN (tables)", "# PACT:END (tables)"
 MCP_MARK = "# PACT: MCP tools that write ask the human"
 ROOT_TEXT = 'default_permissions = "pact"'
 TABLES_TEXT = """[permissions.pact]
-description = "PACT: workspace access, network as with Claude Code; keystores never read"
+description = "PACT: workspace access, network as with Claude Code; secret files never read"
 extends = ":workspace"
 
 [permissions.pact.network]
 enabled = true
 allow_local_binding = true
 
+[permissions.pact.filesystem]
+""" + "\n".join('"%s" = "deny"' % p for p in pc.HOME_SECRET_PATHS) + """
+
 [permissions.pact.filesystem.":project_roots"]
-"**/*.jks" = "deny"
-"**/*.keystore" = "deny"
-"**/*.p12" = "deny\""""
+""" + "\n".join('"**/%s" = "deny"' % g for g in pc.SECRET_FILES)
 TABLE_RE = re.compile(r"^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
 MCP_SERVER_RE = re.compile(r'^\s*\[\s*mcp_servers\.("[^"]+"|[A-Za-z0-9_-]+)\s*\]\s*(#.*)?$')
 
@@ -200,8 +201,8 @@ def config_text(text, remove):
     tables = {TABLE_RE.match(ln).group(1).replace(" ", "") for ln in lines if TABLE_RE.match(ln)}
     head = []
     if "default_permissions" in keys:
-        warnings.append("config.toml already sets default_permissions: PACT's profile (keystores never read) "
-                        "is not the default; the guard still refuses keystore reads by command.")
+        warnings.append("config.toml already sets default_permissions: PACT's profile (secret files never read) "
+                        "is not the default; the guard still refuses secret file reads by command.")
     else:
         head = [ROOT_BEGIN, ROOT_TEXT, ROOT_END, ""]
     out = []
@@ -270,8 +271,8 @@ def doctor():
     lines = cfg.splitlines()
     keys, _ = root_keys(lines)
     print("  default permission profile: %s" % (
-        "pact (keystores never read)" if ROOT_TEXT in lines and TABLES_BEGIN in lines else
-        "not PACT's (run: pact install --codex)"))
+        "pact (secret files never read)" if ROOT_TEXT in lines and TABLES_TEXT in cfg else
+        "not PACT's or outdated (run: pact install --codex)"))
     bare = []
     for i, line in enumerate(lines):
         m = MCP_SERVER_RE.match(line)

@@ -12,7 +12,7 @@ measured that users accept 93% of permission prompts
 orchestrator, workers and sub-agents, the prompts multiply and protect even less.
 
 PACT puts the protection where it holds instead:
-- **Hard limits** (deny rules) for what must never happen: push, reading keystores.
+- **Hard limits** (deny rules) for what must never happen: push, reading [secret files](#secret-files).
 - **A commit guard** that checks every agent commit against the project's rules.
 - **A classifier** (Claude Code auto mode) for everything else.
 - **Independent verification and the human gate** for the content of the change (MANIFEST,
@@ -24,7 +24,7 @@ PACT puts the protection where it holds instead:
 
 | Where | Command | Content |
 |---|---|---|
-| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading `*.jks`, `*.keystore`, `*.p12`; ask before MCP tools that write (see *Shared tools*); read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle) and one soft rule (shared tool writes); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
+| `~/.claude/settings.json` (every project, every worktree) | `pact install --claude` | `defaultMode: auto`; deny `git push`, the GitHub MCP tools that write to the remote, and reading the default [secret files](#secret-files); ask before MCP tools that write (see *Shared tools*); read access to `~/pact`; two auto-mode hard rules (no push and no merge, by any vehicle) and one soft rule (shared tool writes); the commit guard hooks (`bin/pact-claude guard-pre`, `guard-post`) |
 | `<main checkout>/.claude/settings.local.json` (local, shared by the repository's worktrees) | `pact permissions` | `.pact/` as a working directory (state files and reports written without prompts); deny reading the PROFILE's `secret_files` |
 
 Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
@@ -34,6 +34,35 @@ into your existing settings (other hooks, rules and keys are kept) and can be re
 The auto mode configuration is read only from user (or managed) settings, never from a project's
 files: a repository cannot widen its own permissions. An agent cannot do it either: the classifier
 blocks an agent that edits its own permission settings. You run these commands yourself.
+
+## Secret files
+
+The default set, in every project, with or without a PROFILE: `.env`, `.env.*`, `*.pem`, `id_rsa`,
+`id_ed25519`, `id_ecdsa`, `id_dsa`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `credentials*.json`,
+`.npmrc`, `.netrc`, `.pypirc`. A PROFILE's `secret_files` adds to it (for example `*.key`); nothing
+removes a default. One definition gives all three layers:
+
+| Layer | Where it refuses |
+|---|---|
+| Claude Code deny rules (`pact install --claude`) | `Read(**/<pattern>)`: the file tools, and file commands such as `cat`, at or under the session's directory; `Read(~/<name>)`: the exact names in the home folder (`~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.env`, `~/.ssh/id_rsa`, …) |
+| Codex permission profile `pact` (`pact install --codex`) | The sandbox denies the patterns under the project roots and the same exact home paths |
+| The guard (both agents) | Any shell command that names a matching file, wherever it is |
+
+So a secret file elsewhere (another project, `/tmp`, a key in `~/certs/`) is refused only when a shell
+command names it; a file tool can still read it with Claude Code. Each pattern matches a file name;
+the guard ignores case, also for the PROFILE's `secret_files` (the deny rules and the sandbox follow
+their agent's own matching). `.env.*` matches `.env.local`, not `.envrc`; `process.env` and
+`jq -r '.key'` name no file; `id_rsa.pub` is allowed. By decision (2026-12-02), `.env.example`,
+`.env.sample` and `.env.template` are refused: deny rules cannot express exceptions. Public
+certificates in `.pem` and a shell command that mentions `.env` as text (`jq .env`) are refused
+too. An agent that needs one stops and asks you; code that mentions such a name goes in a file
+written with the agent's file tool.
+
+Sources: Claude Code [permissions](https://code.claude.com/docs/en/permissions), *Read and Edit*
+(`**/` patterns are relative to the current directory, `~/` to the home folder; deny rules also
+apply to `cat`-like commands). Codex: [permissions](https://learn.chatgpt.com/codex/permissions)
+(`~/` paths in a profile's filesystem table), and a live check of the generated profile with
+`codex sandbox` (codex-cli 0.167.0, macOS).
 
 ## The commit guard
 
@@ -59,7 +88,7 @@ reminder_usd: 100
 | `commit_message` | regex for the first line; `none` (no check) only with `human` |
 | `forbidden_trailers` | trailer names, e.g. `Co-Authored-By` |
 | `never_commit`, `needs_human` | globs |
-| `secret_files` | file globs agents never read (`pact permissions` turns them into deny rules); not environment variable names |
+| `secret_files` | file globs agents never read, added to the [default set](#secret-files) (`pact permissions` turns them into deny rules); not environment variable names |
 | `reminder_hours`, `reminder_usd` | optional (default 48 and 100): past either, a turn-end hook suggests `/pact-handoff` |
 
 Syntax: one `key: value` per line, raw values (no quotes, no backticks); lists are comma-separated,
@@ -195,7 +224,7 @@ risk zones small.
 - Read deny rules apply to file tools and to commands that name the file (`cat`, `sed`, …), not to a
   `grep -r` over a folder.
 - Codex: `pact install --codex` installs the same guard (hooks), exec rules against push and merge,
-  a permission profile (workspace sandbox with network on, as with Claude Code; keystores never
+  a permission profile (workspace sandbox with network on, as with Claude Code; secret files never
   read), and approval for MCP write tools. Mechanisms and gaps: [What PACT promises](promises.md).
 
 References: [Configure permissions](https://code.claude.com/docs/en/permissions),

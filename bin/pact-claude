@@ -26,8 +26,16 @@ PACT_HOME = os.path.abspath(os.environ.get("PACT_HOME") or os.path.expanduser("~
 SELF = os.path.join(PACT_HOME, "bin", "pact-claude")
 USER_SETTINGS = os.path.expanduser("~/.claude/settings.json")
 
-USER_DENY = ["Bash(git push)", "Bash(git push *)",
-             "Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)",
+# Files agents never read, in every project: file-name globs, matched without case by the guard. Defined
+# once: the guard, the Claude Code deny rules and the Codex permission profile use it; a PROFILE's
+# secret_files add to it. No exceptions (`.env.example`): deny rules cannot express them.
+SECRET_FILES = (".env", ".env.*", "*.pem", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "*.p12", "*.pfx",
+                "*.jks", "*.keystore", "credentials*.json", ".npmrc", ".netrc", ".pypirc")
+# Where the exact names usually live outside a project: SSH keys in ~/.ssh, the others in the home folder.
+HOME_SECRET_PATHS = tuple(("~/.ssh/" if g.startswith("id_") else "~/") + g
+                          for g in SECRET_FILES if not set(g) & set("*?["))
+USER_DENY = ["Bash(git push)", "Bash(git push *)"] + ["Read(**/%s)" % g for g in SECRET_FILES] + [
+             "Read(%s)" % p for p in HOME_SECRET_PATHS] + [
              # GitHub MCP tools that write to the remote (no-op if the server is named differently)
              "mcp__github__push_files", "mcp__github__create_or_update_file", "mcp__github__delete_file",
              "mcp__github__merge_pull_request", "mcp__github__update_pull_request_branch"]
@@ -92,7 +100,6 @@ HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
 REMOTE_WRITE_RE = re.compile(
     r"(?:^|[\s;&|(`'\"])(?:git(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
     r"\s+(?:subtree\s+)?push\b|gh\s+pr\s+merge\b|gh\s+repo\s+sync\b|gh\s+release\s+(?:create|upload|edit|delete)\b)")
-SECRET_EXTENSIONS = (".jks", ".keystore", ".p12")
 MAX_COMMAND = 64 * 1024
 SHELL_OPS = ";&|()<>\n"
 RUNS_RE = re.compile(r"\$\(|`")
@@ -618,19 +625,19 @@ def remote_write(cmd, sw=False):
 
 def secret_name(word, prof):
     """The part of a word that names a secret file (`--store=x`, `@x`, `host:x`, code), or None. Globs are
-    skipped: listing files by pattern reveals no secret."""
+    skipped: listing files by pattern reveals no secret. Case is ignored, for the defaults and the PROFILE's."""
+    patterns = [p.lower() for p in SECRET_FILES + tuple(prof.secrets if prof else ())]
     for tok in re.split(r"[\s'\"`=;&|()<>,:@]+", word) + [word]:
         if not tok or "*" in tok or "?" in tok:
             continue
-        if tok.lower().endswith(SECRET_EXTENSIONS):
-            return tok
-        if prof and any(matches(tok.lstrip("./"), p) or matches(os.path.basename(tok), p) for p in prof.secrets):
+        low = tok.lower()
+        if any(matches(low.lstrip("./"), p) or matches(os.path.basename(low), p) for p in patterns):
             return tok
     return None
 
 
 def secret_path(cmd, prof, sw=False):
-    """A secret file (keystores, the PROFILE's secret files) named in a shell command, or None. Every word
+    """A secret file (SECRET_FILES, the PROFILE's secret files) named in a shell command, or None. Every word
     is checked except those shell_words exempts; a line that cannot be tokenized is checked word by word."""
     sw = shell_words(cmd) if sw is False else sw
     words = re.split(r"[\s'\"=;&|()<>,]+", cmd) if sw is None else [
@@ -995,7 +1002,7 @@ def doctor():
     print("  forbidden trailers: %s" % (", ".join(prof.trailers) or "none"))
     print("  never committed by agents: %s" % (", ".join(prof.never) or "none"))
     print("  commits needing a human: %s" % (", ".join(prof.human) or "none"))
-    print("  secret files (never read): %s" % ", ".join(["*" + e for e in SECRET_EXTENSIONS] + prof.secrets))
+    print("  secret files (never read): %s" % ", ".join(list(SECRET_FILES) + prof.secrets))
     print("  session reminder: %gh / $%g" % (prof.reminder_hours, prof.reminder_cost))
     local = load_json(os.path.join(main, ".claude", "settings.local.json"))
     lp = local.get("permissions", {})

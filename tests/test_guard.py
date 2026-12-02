@@ -164,7 +164,48 @@ PUSH_DENIED = ["bash -c -m 'git push'", "echo ' -m \"' ; git push ; echo '\"'", 
                "tee >(bash) <<EOF\ngit push\nEOF", "bash <<'EOF'\ngit push\nEOF", 'git commit -m "$(git push)"',
                "( tee f <<'EOF'\ngit push\nEOF\n) | bash", "tee f # <<'EOF'\ngit push\nEOF",
                "cat > notes.txt <<'EOF'\nthe human runs git push later\nEOF"]
+# The base guard's only secret files (before issue #9), for the "never weaker than base" sample.
+BASE_EXTENSIONS = (".jks", ".keystore", ".p12")
 ISSUE9_COMMANDS = {"dotenv": "cat .env", "ssh_key": "cat id_rsa", "pem": "cat server.pem"}
+# Issue #9: one concrete file name per default pattern (SECRET_FILES), each one denied.
+DEFAULT_SECRET_NAMES = {".env": ".env", ".env.*": ".env.local", "*.pem": "server.pem",
+                        "id_rsa": "id_rsa", "id_ed25519": "id_ed25519", "id_ecdsa": "id_ecdsa", "id_dsa": "id_dsa",
+                        "*.p12": "cert.p12", "*.pfx": "cert.pfx", "*.jks": "release.jks",
+                        "*.keystore": "debug.keystore", "credentials*.json": "credentials-prod.json",
+                        ".npmrc": ".npmrc", ".netrc": ".netrc", ".pypirc": ".pypirc"}
+# Decisions on names that look like secrets or code (issue #9). Allowed: not a secret file by name.
+DEFAULT_NOT_SECRET = (
+    "cat src/api.key.ts", "cat keys.json", "cat .envrc", "cat credentials.yaml", "ls *.pem", "ls .env*",
+    'node -e "console.log(process.env.HOME)"', "python3 -c 'import os; print(os.environ)'", "env | sort",
+    "printenv HOME", "python3 -m venv .venv", "/usr/bin/env python3 x.py", "cat monkey.txt",
+    # *.key is not a default (human decision 2026-12-02): code and jq keys stay allowed.
+    "jq -r '.key' a.json", "jq -r 'to_entries[] | .key' a.json", 'node -e "console.log(e.key)"', "cat tls.key",
+    # Public keys: the defaults name private keys exactly.
+    "cat ~/.ssh/id_rsa.pub", "cat id_ed25519.pub", "ssh-keygen -y -f x > id_ecdsa.pub",
+)
+# Refused by decision, although they may hold no secret: deny rules cannot express exceptions, and the
+# guard matches names, not meaning.
+DEFAULT_SECRET_BY_DECISION = (
+    "cat .env.example", "cat .env.sample", "cp .env.template .env", "cat fullchain.pem", "jq .env config.json",
+)
+# Base-shaped user settings (installed by the version before issue #9), with the user's own rules.
+BASE_USER_DENY = ["Bash(git push)", "Bash(git push *)", "Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)",
+                  "mcp__github__push_files", "mcp__github__create_or_update_file", "mcp__github__delete_file",
+                  "mcp__github__merge_pull_request", "mcp__github__update_pull_request_branch"]
+BASE_CODEX_TABLES = """# PACT:BEGIN (tables)
+[permissions.pact]
+description = "PACT: workspace access, network as with Claude Code; keystores never read"
+extends = ":workspace"
+
+[permissions.pact.network]
+enabled = true
+allow_local_binding = true
+
+[permissions.pact.filesystem.":project_roots"]
+"**/*.jks" = "deny"
+"**/*.keystore" = "deny"
+"**/*.p12" = "deny"
+# PACT:END (tables)"""
 ISSUE10_TOOLS = {"execute_destructive": "mcp__srv__executeDestructive", "upsert": "mcp__srv__upsert_x",
                  "trigger": "mcp__srv__trigger_x"}
 ISSUE14_COMMAND = "glab mr merge 3"
@@ -238,7 +279,7 @@ class SecretPath(unittest.TestCase):
     def test_base_denials_sample_still_denied(self):
         def base_secret_path(cmd):  # the check before issue #8, keystores only
             return next((t for t in re.split(r"[\s'\"=;&|()<>,]+", cmd)
-                         if t and "*" not in t and "?" not in t and t.lower().endswith(pc.SECRET_EXTENSIONS)), None)
+                         if t and "*" not in t and "?" not in t and t.lower().endswith(BASE_EXTENSIONS)), None)
         for cmd in BASE_DENIED:
             with self.subTest(cmd=cmd[:80]):
                 self.assertIsNotNone(base_secret_path(cmd))
@@ -265,6 +306,102 @@ class SecretPath(unittest.TestCase):
     def test_push_check_still_strips_text(self):
         self.assertIsNone(pc.remote_write('git commit -m "docs: say the human runs git push"'))
         self.assertEqual(pc.remote_write("bash <<'EOF'\ngit push\nEOF"), "git push")
+
+
+class DefaultSecretFiles(unittest.TestCase):
+    """Issue #9: one stack-neutral set (SECRET_FILES), extended by the PROFILE, the same for both agents."""
+
+    def test_every_default_pattern_has_a_row(self):
+        self.assertEqual(sorted(DEFAULT_SECRET_NAMES), sorted(pc.SECRET_FILES))
+
+    def test_each_default_pattern_denied(self):
+        for prof in (None, pc.Profile(FILLED_PROFILE)):
+            for pattern, name in DEFAULT_SECRET_NAMES.items():
+                for cmd in ("cat " + name, "cp app/" + name + " /tmp/x", "cat ~/.ssh/" + name.upper(),
+                            "python3 -c \"open('" + name + "').read()\"", "docker run --env-file=" + name + " x"):
+                    with self.subTest(pattern=pattern, cmd=cmd, profile=bool(prof)):
+                        self.assertIsNotNone(pc.secret_path(cmd, prof))
+
+    def test_profile_item_added_to_defaults(self):
+        prof = pc.Profile(FILLED_PROFILE)
+        self.assertEqual(pc.secret_path("cp config/prod.yml /tmp/x", prof), "config/prod.yml")
+        self.assertIsNone(pc.secret_path("cp config/prod.yml /tmp/x", None))
+        self.assertEqual(pc.secret_path("cat " + ISSUE9_COMMANDS["pem"][4:], prof), "server.pem")
+
+    def test_not_secret_allowed(self):
+        # FILLED_PROFILE's own `.env*` refuses `.envrc`: that is the project's choice, not a default.
+        for prof in (None, pc.Profile(FILLED_PROFILE.replace("*.jks, .env*, ", ""))):
+            for cmd in DEFAULT_NOT_SECRET:
+                with self.subTest(cmd=cmd, profile=bool(prof)):
+                    self.assertIsNone(pc.secret_path(cmd, prof))
+
+    def test_secret_by_decision_denied(self):
+        for cmd in DEFAULT_SECRET_BY_DECISION:
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(pc.secret_path(cmd, None))
+
+    def test_permission_rules_use_the_same_set(self):
+        self.assertEqual(pcx.pc.SECRET_FILES, pc.SECRET_FILES)
+        home = ["~/.env", "~/.ssh/id_rsa", "~/.ssh/id_ed25519", "~/.ssh/id_ecdsa", "~/.ssh/id_dsa", "~/.npmrc",
+                "~/.netrc", "~/.pypirc"]
+        self.assertEqual(list(pc.HOME_SECRET_PATHS), home)
+        deny = [r for r in pc.USER_DENY if r.startswith("Read(")]
+        self.assertEqual(deny, ["Read(**/%s)" % p for p in pc.SECRET_FILES] + ["Read(%s)" % p for p in home])
+        codex = [ln for ln in pcx.TABLES_TEXT.splitlines() if ln.endswith('= "deny"')]
+        self.assertEqual(codex, ['"%s" = "deny"' % p for p in home] + ['"**/%s" = "deny"' % p for p in pc.SECRET_FILES])
+
+    def test_profile_items_ignore_case(self):
+        prof = pc.Profile(FILLED_PROFILE)
+        for cmd in ("cat CONFIG/PROD.YML", "cat app/Release.JKS", "cat .ENV.local"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(pc.secret_path(cmd, prof))
+
+
+class SettingsUpgrade(unittest.TestCase):
+    """Base-shaped settings (before issue #9) -> install -> uninstall: the user's own rules are kept."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="pact-test-home-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home, "PACT_HOME": ROOT,
+                    "CODEX_HOME": os.path.join(self.home, ".codex"), "LANG": "C"}
+
+    def run_script(self, script, *args):
+        r = subprocess.run([sys.executable, "-I", script, "user-settings", "--yes"] + list(args), env=self.env,
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+
+    def test_claude_settings(self):
+        path = os.path.join(self.home, ".claude", "settings.json")
+        os.makedirs(os.path.dirname(path))
+        mine = ["Bash(npm publish)", "Read(**/secrets.txt)"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"permissions": {"deny": mine[:1] + BASE_USER_DENY + mine[1:]}}, f)
+        self.run_script(CLAUDE)
+        with open(path, encoding="utf-8") as f:
+            deny = json.load(f)["permissions"]["deny"]
+        self.assertEqual(sorted(deny), sorted(mine + pc.USER_DENY))
+        self.run_script(CLAUDE, "--remove")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["permissions"]["deny"], mine)
+
+    def test_codex_config(self):
+        path = os.path.join(self.home, ".codex", "config.toml")
+        os.makedirs(os.path.dirname(path))
+        mine = 'model = "x"\n\n[profiles.mine]\nmodel = "y"\n'
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('# PACT:BEGIN (top-level keys)\ndefault_permissions = "pact"\n# PACT:END (top-level keys)\n\n'
+                    + mine + "\n" + BASE_CODEX_TABLES + "\n")
+        self.run_script(CODEX)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("[permissions.pact]"), 1)
+        self.assertIn(pcx.TABLES_TEXT, text)
+        self.assertNotIn("keystores never read", text)
+        self.assertIn('[profiles.mine]\nmodel = "y"', text)
+        self.run_script(CODEX, "--remove")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), mine)
 
 
 class ProfileParser(unittest.TestCase):
@@ -517,6 +654,13 @@ class GuardRepo(unittest.TestCase):
 
 
 class GuardPreEndToEnd(GuardRepo):
+    def test_issue9_profile_adds_to_defaults(self):
+        self.profile(FILLED_PROFILE)
+        for script in (CLAUDE, CODEX):
+            for cmd in (ISSUE9_COMMANDS["pem"], "cat config/prod.yml"):
+                with self.subTest(script=os.path.basename(script), cmd=cmd):
+                    self.assertDecision("deny", SECRET_REASON, cmd, script)
+
     def test_push_denied(self):
         self.profile(FILLED_PROFILE)
         self.assertDecision("deny", PUSH_REASON, "git push origin main")
@@ -646,7 +790,8 @@ class ProfileCommands(GuardRepo):
         self.assertIn(": valid", out)
         self.assertIn("agent commits: guarded", out)
         self.assertIn("never committed by agents: .pact/, CLAUDE.local.md, .claude/", out)
-        self.assertIn("secret files (never read): *.jks, *.keystore, *.p12, *.jks, .env*, config/prod.yml", out)
+        self.assertIn("secret files (never read): %s, *.jks, .env*, config/prod.yml" % ", ".join(pc.SECRET_FILES),
+                      out)
         self.assertIn("session reminder: 24h / $12.5", out)
 
     def test_doctor_invalid_exits_non_zero(self):
@@ -728,27 +873,22 @@ class NoProfileEndToEnd(GuardRepo):
         self.stage("src/a.txt")
         self.assertEqual(self.run_guard('git commit -m "anything"'), (None, ""))
 
-    # Issue #9: without a PROFILE, only keystores are protected.
-    @unittest.expectedFailure
-    def test_issue9_no_profile_dotenv_denied(self):
-        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["dotenv"])
+    # Issue #9: without a PROFILE, the default secret files are protected, by both agents.
+    def test_issue9_no_profile_defaults_denied_by_both_agents(self):
+        for script in (CLAUDE, CODEX):
+            for cmd in ISSUE9_COMMANDS.values():
+                with self.subTest(script=os.path.basename(script), cmd=cmd):
+                    self.assertDecision("deny", SECRET_REASON, cmd, script)
 
-    @unittest.expectedFailure
-    def test_issue9_no_profile_ssh_key_denied(self):
-        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["ssh_key"])
-
-    @unittest.expectedFailure
-    def test_issue9_no_profile_pem_denied(self):
-        self.assertDecision("deny", SECRET_REASON, ISSUE9_COMMANDS["pem"])
+    def test_issue9_not_secret_allowed_by_both_agents(self):
+        for script in (CLAUDE, CODEX):
+            for cmd in DEFAULT_NOT_SECRET[::3]:
+                with self.subTest(script=os.path.basename(script), cmd=cmd):
+                    self.assertNotIn(SECRET_REASON, self.run_guard(cmd, script)[1])
 
 
 class KnownGapPrerequisites(GuardRepo):
     """Each known-gap scenario runs without crashing, outside `expectedFailure` (see module docstring)."""
-
-    def test_issue9_scenarios_run(self):
-        for cmd in ISSUE9_COMMANDS.values():
-            with self.subTest(cmd=cmd):
-                self.assertRunsCleanly(cmd)
 
     def test_issue10_ask_rules_exist(self):
         self.assertTrue(pc.USER_ASK)

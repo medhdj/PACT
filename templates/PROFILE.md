@@ -58,7 +58,8 @@ forbidden_trailers: <fill>
 never_commit: <fill>
 # Risk-zone and hot-file globs, e.g. .github/workflows/**, **/auth/**
 needs_human: <fill>
-# Files agents never read, e.g. *.jks, .env* (not environment variable names); then run `pact permissions`
+# Files agents never read, added to the defaults (.env, *.pem, id_rsa, …; see docs/permissions.md),
+# e.g. *.key, config/prod.yml (not environment variable names); then run `pact permissions`
 secret_files: <fill>
 # Optional: past either limit, a turn-end hook suggests /pact-handoff. Defaults:
 # reminder_hours: 48

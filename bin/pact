@@ -95,7 +95,7 @@ EOF
   install_claude_agents
   add_block "$HOME/.claude/CLAUDE.md" "$IMPORT_LINE"
   echo "Claude Code: skills pact-{${ENTRY_ROLES// /,}}, agents pact-{${VERIFIER_ROLES// /,}} installed; CORE imported in ~/.claude/CLAUDE.md"
-  # Permissions: auto mode, deny push and keystore reads, commit guard hooks (docs/permissions.md).
+  # Permissions: auto mode, deny push and secret file reads, commit guard hooks (docs/permissions.md).
   command -v python3 >/dev/null 2>&1 || { echo "Claude Code permissions: skipped (python3 not found)"; return 0; }
   "$PACT_HOME/bin/pact-claude" user-settings $YES \
     || echo "Claude Code permissions: not applied (re-run: pact install --claude)"
