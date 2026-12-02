@@ -66,7 +66,7 @@ The orchestrator then proceeds in stages, stopping at each gate:
 Rules the orchestrator follows:
 
 - It **never edits code**; fixes always go back to a dev worker.
-- First wave: 1–2 workers. Then at most 3, or the profile's limit.
+- First wave: 1–2 workers. Then up to the PROFILE's limit.
 - Tasks touching hot files run one after another.
 - After 3 unsuccessful dev ↔ check rounds on a task, it escalates to you.
 - It updates `STATE.md` after every settled task, so it can be replaced at any time.
@@ -97,7 +97,7 @@ spans several modules, touches hot files or a risk zone, or splits into several 
    ```
 2. Start a session in it: `/pact-feature <ticket or description>`.
 3. The agent reads the profile, the ticket and the code, then writes a **mini-spec** (target,
-   change, constraints, ownership, acceptance) and lists open questions. **You approve or amend
+   change, constraints, ownership, acceptance, sources read) and lists open questions. **You approve or amend
    it**; nothing is edited before that.
 4. It implements the smallest diff that meets the acceptance criteria, with tests for the new
    behavior, and shows the output of the acceptance and proof commands.

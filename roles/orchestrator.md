@@ -15,7 +15,7 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 - Tasks in `TASKS.md`, each with: Target / Change / Constraints / Ownership / Observable acceptance
   (exact proof commands from the PROFILE).
 - Real dependencies only. Tasks touching the PROFILE's hot files run sequentially.
-- Waves: first wave 1–2 workers, then max 3 (or the PROFILE's limit).
+- Waves: first wave 1–2 workers, then up to the PROFILE's limit.
 - **STOP** until the human approves.
 
 ## C. Execute each task
@@ -57,7 +57,7 @@ rules, STATE.md). A review with findings is a successful review. Never relaunch 
 state is uncertain.
 
 ## Rules
-One session lasts at most a day: past that, or after a compaction, run the handoff role
+Past the PROFILE's session reminder, or after a compaction, run the handoff role
 (`/pact-handoff`), then boot a fresh orchestrator from STATE.md. A long session pays for its whole
 history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.

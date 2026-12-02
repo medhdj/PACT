@@ -5,11 +5,11 @@ by someone else without a PACT spec. Then return to `reviewer.md` step 3; all it
 
 ## 0. Preflight (before anything else)
 Check that every step below is possible: `gh auth status` (PR) or the patch is readable; the PR head
-can be fetched (`git ls-remote origin pull/<n>/head`); a new worktree can build (PROFILE *New
-worktree setup* and proof commands' prerequisites). If anything fails, **stop** and give the human
-the options: (a) fix the environment (say exactly what is missing); (b) a degraded review (say
-exactly what will be skipped; the report then starts with `DEGRADED:`); (c) stop. Never choose for
-them.
+can be fetched (`git ls-remote origin pull/<n>/head`); if the source looks trusted (author, fork or
+patch origin; confirmed in §2), a new worktree can build (PROFILE *New worktree setup* and proof
+commands' prerequisites). If anything fails, **stop** and give the human the options: (a) fix the
+environment (say exactly what is missing); (b) a degraded review (say exactly what will be skipped;
+the report then starts with `DEGRADED:`); (c) stop. Never choose for them.
 
 ## 1. Get the change
 - **Pull request:** `gh pr view <url|number> --json title,body,author,baseRefName,headRefName,files,url`,
@@ -37,7 +37,9 @@ on a local branch named `pr-<n>` (or `patch-<name>`):
   (`~/pact/adapters/<tool>.md`, *Worktrees*). Otherwise:
   `git worktree add -b pr-<n> <main checkout>-pr-<n> origin/pr/<n>`.
 
-Then run the PROFILE's *New worktree setup*.
+Trusted source (as recorded in `INTENT.md`): then run the PROFILE's *New worktree setup*.
+Untrusted source: create the worktree without setup (with an orchestration tool: its setup
+skipped), build and run nothing, and ask the human before any local execution, setup included.
 Remove the worktree, the `pr-<n>` branch and the `origin/pr/<n>` ref when done, and say so in the
 summary. Keep
 `.pact/reviews/<name>/`: a re-review reads it to look only at new changes and not repeat findings.

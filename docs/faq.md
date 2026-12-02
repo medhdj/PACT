@@ -21,8 +21,8 @@ Yes, and they should: the reviewer only reads. Git forbids the same branch in tw
 Separation comes from the new session, not from a new folder.
 
 **How many workers in parallel?**
-Start with 1–2, then at most 3 on a laptop. The limit is usually human review capacity and build
-resources, not the agents. Set it in the profile.
+Start with 1–2, then up to the profile's limit. The limit is usually human review capacity and
+build resources, not the agents.
 
 **What if two tasks need the same file?**
 List it as a hot file in the profile. The orchestrator then runs those tasks one after another,

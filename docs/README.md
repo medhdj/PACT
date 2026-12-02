@@ -58,4 +58,4 @@ permission settings and a commit guard that checks agent commits.
 | **Hot file** | A file many tasks tend to touch (build config, manifest, navigation graph…). Never edited by two tasks at once. |
 | **Risk zone** | Code where mistakes are costly (auth, payment, data, CI…). Requires closer human review. |
 | **Gate** | A point where work stops until a human decides. |
-| **Commit guard** | A Claude Code hook installed by PACT that checks each agent commit against the profile's git rules. |
+| **Commit guard** | A hook installed by PACT for Claude Code and Codex that checks each agent commit against the profile's git rules. |

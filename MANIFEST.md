@@ -98,7 +98,7 @@ not summaries, and their verdicts reach the human verbatim.
 **Plans.** Every task in a plan states: Target, Change, Constraints (do-not-touch), Ownership,
 Observable acceptance (exact commands). Real dependencies only.
 
-**Parallelism.** Start with waves of 1–2 workers, max 3 on a laptop. Tasks touching the PROFILE's
+**Parallelism.** Start with waves of 1–2 workers, within the PROFILE's limit. Tasks touching the PROFILE's
 hot files are serialized. Shared resources (ports, local DB, emulator, build daemons) are planned.
 
 **Convergence.** Max 3 rounds on the merged fix list before escalating to the human. After the first review,
@@ -110,7 +110,7 @@ re-review only the new diff. Fix the *class* of a problem, not one instance. Nev
 **Lean contexts.** Every agent pays for its context on every call. Workers and verifiers get only
 the tools their role needs; a check that follows a checklist (conformity) may run on a lighter model.
 Agents pass paths, never summaries, and keep command output to what proves something. An
-orchestrator hands off to a fresh session after a day.
+orchestrator hands off to a fresh session past the PROFILE's session reminder.
 
 **Human gates by risk** (the PROFILE lists risk zones):
 

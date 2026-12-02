@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- macOS or Linux, `bash`, `git`
+- macOS or Linux, `bash`, `git`, `python3`
 - At least one supported agent: Claude Code and/or Codex. Other agents can use PACT too (see
   [Other agents](#other-agents)).
 - Optional: an orchestration tool such as Orca (see [Multi-agent orchestration](orchestration.md)).

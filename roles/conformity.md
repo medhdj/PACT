@@ -31,9 +31,9 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
      whole files; keep build and test output to the result line and the failures.
    - A proof cannot run for environment reasons: verdict `cannot tell`, say exactly what is
      missing, and stop; never substitute another proof silently.
-   - Untrusted source (fork, unknown contributor, patch of unknown origin): do **not** build or run
-     anything locally; read the CI status instead (`gh pr checks`) and ask the human before any
-     local execution.
+   - Untrusted source (fork, unknown contributor, patch of unknown origin): do **not** set up, build
+     or run anything locally; read the CI status instead (`gh pr checks`) and ask the human before
+     any local execution, setup included.
 6. **Report** to the report file named by whoever launched you, verbatim-ready for the human:
    verdict first (`conform` / `not conform` / `cannot tell`), then criteria table, scope, evidence
    (one line per proof command: the command, its exit status, its result line), and risk level

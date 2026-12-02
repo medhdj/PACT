@@ -154,7 +154,7 @@ the fast input price (an approximation).
 
 ### Session reminder
 
-The orchestrator role says a session lasts at most a day; nothing made a long one visible. `pact install`
+A long session pays for its whole history on every call; nothing made one visible. `pact install`
 adds a turn-end hook (`Stop`, Claude Code and Codex) that prints one line once the current session is
 past either limit:
 

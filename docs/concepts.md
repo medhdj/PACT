@@ -30,27 +30,8 @@ PACT addresses each of these with a small set of rules, roles and files.
 
 ## Principles
 
-| # | Principle | In practice |
-|---|---|---|
-| 1 | Memory lives in files, not in the conversation | Chantiers have a `STATE.md`; projects have a `.pact/knowledge/` folder. |
-| 2 | A short map, not an encyclopedia | `PROFILE.md` fits on one screen and links to details. |
-| 3 | Restate the goal as you go | The orchestrator rewrites `STATE.md` after every task. |
-| 4 | Keep failures visible | `STATE.md` records what was tried, why it failed, what replaced it. |
-| 5 | Plan before code | Non-trivial work starts with a plan a human approves. |
-| 6 | Prove, don't claim | Done = proof commands run, output shown. |
-| 7 | Review with fresh context, filtered, capped | A reviewer that did not write the code; no style nits; max 3 rounds. |
-| 7b | The maker never checks its own work | Two independent verifiers on every change: conformity (did it do what was asked, are the proofs real) and review (is the code correct), then the human. |
-| 8 | Parallelize only independent work | One writer per task; tasks sharing hot files run one after another. |
-| 9 | One task = one isolated environment | One branch/worktree and one session per task. |
-| 10 | Disposable agents | One orchestrator per chantier, retired at the end. |
-| 11 | Distill and garden knowledge | End-of-chantier retro feeds `knowledge/`; stale entries get removed. |
-| 12 | Human approval scales with risk | Light check for low risk, line-by-line for risk zones. |
-| 13 | Measure | Review rounds, escalations, later bugs, human time. |
-
-These principles converge with what agent builders publish about their own practice: memory in
-files and structured notes (Anthropic, Manus), repository docs as the agent's map and written
-execution plans (OpenAI), one writer per task (Cognition), one task per isolated environment
-(Codex, Copilot coding agent, Jules), and fresh-context, risk-based code review (Anthropic).
+The principles, each with its source in what agent builders publish about their own
+practice: [Manifest, section 2](../MANIFEST.md#2-principles-and-where-they-come-from).
 
 ## The three layers
 
@@ -119,14 +100,8 @@ Each role is a file in `~/pact/roles/`. In Claude Code they are also available a
 
 ## Human gates and risk
 
-| Risk | Typical changes | What the human does |
-|---|---|---|
-| Low | Docs, copy, tests only, additive code behind a flag | Checks the evidence, approves |
-| Normal | Ordinary product code | Reads the diff and the review findings |
-| Sensitive | Auth, payment, personal data, security, CI, release, persisted-data migrations | Reads line by line; in team mode, a second human reviews |
-
-An agent's approval never replaces a human's. The human who launched a piece of work owns its
-outcome. The project profile lists the risk zones.
+The human reads according to risk (low, normal, sensitive; the PROFILE lists the risk zones), and
+owns the outcome: [Manifest, section 5](../MANIFEST.md#5-rules-of-the-game), *Human gates by risk*.
 
 ## Knowledge lifecycle
 
