@@ -188,10 +188,11 @@ the reviewer may be wrong. In a **new session**:
 ```
 
 It works on top of the PR head in a new worktree, **reproduces each finding first** (a test that
-fails), reports the ones it cannot reproduce as `not confirmed` instead of fixing them, then goes
-through conformity and a *fresh* reviewer, who judges the fix without the first reviewer's bias.
-The result stays local (a commit or a patch file). You choose how to offer it: a patch or
-suggestions in your review, or a branch the author can merge; the agent never pushes.
+fails, or a concrete failure scenario), reports the ones it cannot reproduce as `not confirmed`
+instead of fixing them, then goes through conformity and a *fresh* reviewer, who judges the fix
+without the first reviewer's bias. The result stays local (a commit or a patch file). You choose
+how to offer it: a patch or suggestions in your review, or a branch the author can
+merge; the agent never pushes.
 Not an orchestrator: a few fixes on one PR are one task.
 
 ---
