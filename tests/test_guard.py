@@ -206,8 +206,6 @@ allow_local_binding = true
 "**/*.keystore" = "deny"
 "**/*.p12" = "deny"
 # PACT:END (tables)"""
-ISSUE10_TOOLS = {"execute_destructive": "mcp__srv__executeDestructive", "upsert": "mcp__srv__upsert_x",
-                 "trigger": "mcp__srv__trigger_x"}
 ISSUE14_COMMAND = "glab mr merge 3"
 
 
@@ -385,6 +383,21 @@ class SettingsUpgrade(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["permissions"]["deny"], mine)
 
+    def test_user_ask_rules_kept(self):
+        """A user's own ask rules for MCP tools PACT's verbs miss survive install and uninstall."""
+        path = os.path.join(self.home, ".claude", "settings.json")
+        os.makedirs(os.path.dirname(path))
+        mine = ["mcp__srv__render_avatar", "mcp__media__*dub*"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"permissions": {"ask": mine}}, f)
+        self.run_script(CLAUDE)
+        with open(path, encoding="utf-8") as f:
+            ask = json.load(f)["permissions"]["ask"]
+        self.assertEqual(ask, mine + pc.USER_ASK)
+        self.run_script(CLAUDE, "--remove")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["permissions"]["ask"], mine)
+
     def test_codex_config(self):
         path = os.path.join(self.home, ".codex", "config.toml")
         os.makedirs(os.path.dirname(path))
@@ -551,24 +564,113 @@ class ConfigBlock(unittest.TestCase):
 
 
 class McpAskRules(unittest.TestCase):
-    def test_write_tool_asked(self):
-        self.assertTrue(mcp_asked("mcp__srv__create_issue"))
+    # Shapes of real tool names (issue #10 corpus) with neutral nouns, under a generic server.
+    ASKED = ["create_issue", "executeDestructive", "executeWrite", "execute_code_write", "upsert_index",
+             "trigger_check", "cancel_job", "run_tests", "board_run", "studio_run_tool",
+             "mute_findings", "archive-item", "unarchive_project", "merge_pull_request", "move_folder",
+             "sync-items", "retry_ci_job", "fork_repository", "generate_image", "action_invoke",
+             "job_start", "machine_stop", "enable_debugger", "disable_probes", "trash_message", "forward",
+             "share_project", "unshare_connector", "register_result", "rename_folder", "reorder_filters",
+             "restore_version", "recover_notebook", "resume_job", "override_severity",
+             "clone_dataset", "copy_asset", "import_url", "append_table_rows", "attach_asset", "detach_ticket",
+             "confirm_review", "push_files", "batch", "apply_message_label", "certify_query",
+             "uncertify_query", "unblock_entry", "manage_tag_rule", "mitigate_alerts", "propose_rule",
+             "items_organize", "steer_agent", "upscale_video", "follow_thread", "app_reconnect",
+             "set_query_source", "label_message", "unlabel_thread", "link_cases", "unlink_cases",
+             "save_preview", "deploy_website", "request_review", "studio_request_report", "app_connect",
+             "mark_item_done", "unmark_item_done", "use_board", "build_avatar",
+             # whole-word verbs between hyphens, and mixed separators
+             "deploy-site", "run-workflow", "set-config", "save-draft", "link-issues", "request-review",
+             "mark-done", "build-project", "site-deploy", "flag_set-default", "job-run_now",
+             "find_and_replace", "search_and_replace", "insert_rows", "insertText",
+             # camelCase: the capitalised copy of each verb
+             "addOrEditIssueComment", "transitionIssue", "createWikiPage", "editIssue"]
+    # Reads that must not ask: the whole-word verbs inside read words. Known false asks, accepted:
+    # get_pull_request (the word "request"), get_comments ("comment"), get_label ("label").
+    NOT_ASKED = ["get_issue", "list_pull_requests", "search_pull_requests", "get_dataset_records",
+                 "get_test_settings", "get_preset_instructions", "list_project_assets", "get_runtime_ids",
+                 "list_pattern_runs", "list_labels", "get_case_links", "list-saved-filters",
+                 "search_deployment_gates", "list_connectors", "suggest_connectors", "show_marketing_page",
+                 "search_users", "getIssue", "searchIssuesUsingQuery", "lookupAccountId"]
 
-    def test_read_tool_not_asked(self):
-        self.assertFalse(mcp_asked("mcp__srv__get_issue"))
+    def test_write_tools_asked(self):
+        for tool in self.ASKED:
+            with self.subTest(tool=tool):
+                self.assertTrue(mcp_asked("mcp__srv__" + tool))
 
-    # Issue #10: write verbs missing from WRITE_VERBS.
-    @unittest.expectedFailure
-    def test_issue10_execute_destructive_asked(self):
-        self.assertTrue(mcp_asked(ISSUE10_TOOLS["execute_destructive"]))
+    def test_read_tools_not_asked(self):
+        for tool in self.NOT_ASKED:
+            with self.subTest(tool=tool):
+                self.assertFalse(mcp_asked("mcp__srv__" + tool))
 
-    @unittest.expectedFailure
-    def test_issue10_upsert_asked(self):
-        self.assertTrue(mcp_asked(ISSUE10_TOOLS["upsert"]))
+    def test_asked_whatever_the_case_semantics(self):
+        """Claude Code's docs do not say whether MCP rules match case: the rules must hold both ways."""
+        for tools, expected in ((self.ASKED, True), (self.NOT_ASKED, False)):
+            for tool in tools:
+                with self.subTest(tool=tool):
+                    name = "mcp__srv__" + tool
+                    self.assertEqual(any(fnmatch.fnmatchcase(name.lower(), p.lower()) for p in pc.USER_ASK),
+                                     expected)
 
-    @unittest.expectedFailure
-    def test_issue10_trigger_asked(self):
-        self.assertTrue(mcp_asked(ISSUE10_TOOLS["trigger"]))
+
+class McpDoctorListing(unittest.TestCase):
+    """`pact doctor` lists the MCP tools of recent transcripts named neither as a read nor a write."""
+    # Writes no rule catches: listed, even when a read verb sits inside another word (review, account).
+    LISTED = ["resolve_incident", "approveReview", "suspend_account", "setStatus", "checkout_branch",
+              "render_avatar"]
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="pact-test-claude-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        project = os.path.join(self.dir, "projects", "-p")
+        os.makedirs(os.path.join(project, "s1", "subagents"))
+        lines = [{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__srv__" + n}]}}
+                 for n in ["get_issue", "create_issue", "checkIssue", "list-items"] + self.LISTED]
+        with open(os.path.join(project, "s1.jsonl"), "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(x) for x in lines) + "\n")
+        with open(os.path.join(project, "s1", "subagents", "a.jsonl"), "w", encoding="utf-8") as f:
+            f.write('{"text": "tools: mcp__other__dub_audio, mcp__other__list_voices"}')  # no final newline
+        old = os.path.join(project, "s0.jsonl")
+        with open(old, "w", encoding="utf-8") as f:
+            f.write('{"name": "mcp__srv__reframe"}\n')
+        os.utime(old, (0, 0))  # older than the window
+        prev = os.environ.get("CLAUDE_CONFIG_DIR")
+        os.environ["CLAUDE_CONFIG_DIR"] = self.dir
+        self.addCleanup(lambda: os.environ.pop("CLAUDE_CONFIG_DIR") if prev is None
+                        else os.environ.__setitem__("CLAUDE_CONFIG_DIR", prev))
+
+    def test_lists_unclassified_tools(self):
+        self.assertEqual(pc.unclassified_mcp_tools({}),
+                         sorted(["mcp__other__dub_audio"] + ["mcp__srv__" + n for n in self.LISTED]))
+
+    def test_user_rules_classify_tools(self):
+        perms = {"ask": ["mcp__srv__*"], "allow": ["mcp__other"]}
+        self.assertEqual(pc.unclassified_mcp_tools(perms), [])
+
+    def doctor_line(self, *args):
+        """The MCP line of `pact-claude doctor`, run in a fake home outside any repository."""
+        project = os.path.join(self.dir, "projects", "-p")
+        with open(os.path.join(project, "s2.jsonl"), "w", encoding="utf-8") as f:
+            f.write("".join('{"name": "mcp__more__render_clip%d"}\n' % i for i in range(6)))
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.dir, "PACT_HOME": ROOT,
+               "CLAUDE_CONFIG_DIR": self.dir, "LANG": "C"}
+        r = subprocess.run([sys.executable, "-I", CLAUDE, "doctor"] + list(args), env=env, cwd=self.dir,
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return [line for line in r.stdout.splitlines() if "MCP tools named" in line]
+
+    def test_doctor_shows_first_ten(self):
+        lines = self.doctor_line()
+        self.assertEqual(len(lines), 1)
+        self.assertIn(": 13, warning: ", lines[0])
+        self.assertEqual(lines[0].count("mcp__"), 10)
+        self.assertIn("(all: --mcp)", lines[0])
+
+    def test_doctor_mcp_flag_shows_all(self):
+        lines = self.doctor_line("--mcp")
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0].count("mcp__"), 13)
+        self.assertNotIn("(all: --mcp)", lines[0])
 
 
 class CodexLoadsSharedGuard(unittest.TestCase):
@@ -889,11 +991,6 @@ class NoProfileEndToEnd(GuardRepo):
 
 class KnownGapPrerequisites(GuardRepo):
     """Each known-gap scenario runs without crashing, outside `expectedFailure` (see module docstring)."""
-
-    def test_issue10_ask_rules_exist(self):
-        self.assertTrue(pc.USER_ASK)
-        for tool in ISSUE10_TOOLS.values():
-            mcp_asked(tool)
 
     def test_issue14_scenario_runs(self):
         pc.remote_write(ISSUE14_COMMAND)

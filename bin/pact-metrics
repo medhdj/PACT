@@ -106,14 +106,20 @@ def created(path):
     return getattr(st, "st_birthtime", st.st_mtime)
 
 
+def claude_transcripts():
+    """Each Claude Code session transcript with its sub-agents' transcripts: [(path, [sub-agent paths])]."""
+    return [(path, glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")))
+            for path in [p for d in CLAUDE_PROJECTS for p in glob.glob(os.path.join(d, "*", "*.jsonl"))]]
+
+
 def claude_sessions():
     """A resumed or forked session copies earlier responses into its own file: each response is
     counted once, in the oldest file that holds it."""
     files = []
-    for path in [p for d in CLAUDE_PROJECTS for p in glob.glob(os.path.join(d, "*", "*.jsonl"))]:
+    for path, subs in claude_transcripts():
         sid = os.path.basename(path)[:-len(".jsonl")]
         files.append((path, sid, None))
-        for sub in glob.glob(os.path.join(path[:-len(".jsonl")], "subagents", "*.jsonl")):
+        for sub in subs:
             files.append((sub, sid + "/" + os.path.basename(sub)[:-len(".jsonl")], sid))
     seen = set()
     for path, sid, parent in sorted(files, key=lambda f: (created(f[0]), f[0])):

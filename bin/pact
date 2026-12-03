@@ -282,7 +282,7 @@ cmd_doctor() {
   fi
   # Non-zero when the project's PROFILE guard config is invalid.
   local rc=0
-  if command -v python3 >/dev/null 2>&1; then "$PACT_HOME/bin/pact-claude" doctor || rc=$?; fi
+  if command -v python3 >/dev/null 2>&1; then "$PACT_HOME/bin/pact-claude" doctor "$@" || rc=$?; fi
   return "$rc"
 }
 
@@ -293,7 +293,7 @@ case "${1:-}" in
   new-chantier) shift; cmd_new_chantier "$@" ;;
   link)         cmd_link ;;
   permissions)  shift; cmd_permissions "$@" ;;
-  doctor)       cmd_doctor ;;
+  doctor)       shift; cmd_doctor "$@" ;;
   metrics)      shift; command -v python3 >/dev/null 2>&1 || die "python3 is required"; exec "$PACT_HOME/bin/pact-metrics" "$@" ;;
   *) cat <<EOF
 usage: pact <command>
@@ -306,7 +306,7 @@ usage: pact <command>
   link                           write an AGENTS.md pointing to CORE (for other agents)
   permissions [--yes]            Claude Code project settings: .pact/ writable without prompts,
                                  reads of the PROFILE's secret files denied
-  doctor                         show install status and the project's PACT folder
+  doctor [--mcp]                 show install status and the project's PACT folder
   metrics [options]              token use and cost of agent work (see ~/pact/docs/metrics.md)
 EOF
   ;;

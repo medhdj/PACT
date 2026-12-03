@@ -157,9 +157,14 @@ action or batch ("apply Jira batch 2"). The PROFILE's *Shared tools* line lists 
 and exceptions (e.g. a dev remote config editable after approval, never prod).
 
 Enforcement, without naming any server (so it covers connectors added later):
-- **Ask rules** on MCP tool names containing a write verb: `mcp__*__*create*`, `*edit*`, `*update*`,
-  `*delete*`, `*add*`, `*send*`, `*comment*`, `*transition*`… They ask in every mode. A tool whose
-  name has no such verb, or a read tool whose name contains one, is missed or asked needlessly.
+- **Ask rules** on MCP tool names containing a write verb: `mcp__*__*create*`, `*Create*`, `*upsert*`,
+  `*exec*`, `*trigger*`, `*cancel*`…, and whole words such as `run` or `set` (`mcp__*__*_run_*`, `*-run-*`;
+  `bin/pact-claude` has the list). They ask in every mode. A tool whose name has no such verb, or a
+  read tool whose name contains one (`get_pull_request`), is missed or asked needlessly. `pact doctor`
+  lists the MCP tools of your last 30 days of sessions named neither as a read nor a write.
+  It shows the first 10; `pact doctor --mcp` prints them all.
+  **Add your own** for those: exact names or globs in `permissions.ask` of `~/.claude/settings.json`
+  (`"mcp__media__render_avatar"`); `pact install` and `pact uninstall` keep them.
 - **A soft rule for the classifier** ("Shared Tool Write") for the rest: CLIs, API calls, scripts. It
   needs you to name the tool and the action or batch; a general go-ahead does not clear it.
 

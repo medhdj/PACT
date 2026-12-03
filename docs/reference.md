@@ -126,7 +126,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 | `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md` and `reports/` |
 | `pact link` | Write an `AGENTS.md` pointing to CORE in the current worktree (for other agents) |
 | `pact permissions [--yes]` | In a repository: Claude Code local settings of the main checkout (`.pact/` as a working directory, reads of the PROFILE's secret files denied) |
-| `pact doctor` | Show which agents are connected, the permission settings, and the current repository's PACT folder |
+| `pact doctor [--mcp]` | Show which agents are connected, the permission settings, and the current repository's PACT folder |
 | `pact metrics [options]` | Token use and cost of agent work, by worktree, role, chantier, model or day, read from the agents' logs ([metrics](metrics.md)) |
 
 Environment variable: `PACT_HOME` (default `~/pact`) changes where the CLI looks. Note that `CORE.md`

@@ -5,7 +5,7 @@
   pact-claude session-reminder             turn-end hook: one line when the session is too old or costly
   pact-claude user-settings [--yes] [--remove]
   pact-claude project-settings [--yes]
-  pact-claude doctor
+  pact-claude doctor [--mcp]               --mcp: every MCP tool named neither as a read nor a write
 
 The guard reads the project's PROFILE (its ```pact guard config block). It never prints secret values.
 """
@@ -42,9 +42,28 @@ USER_DENY = ["Bash(git push)", "Bash(git push *)"] + ["Read(**/%s)" % g for g in
 USER_ALLOW = ["Read(/" + PACT_HOME + "/**)"]
 # MCP tools that write to a shared tool (ticketing, wiki, chat, observability...): ask in every mode.
 # Generic globs on the tool name, so no server name is stored here; the soft rule below covers the rest.
+# Chosen on a corpus of real MCP tool names (issue #10). The capitalised copy catches camelCase names
+# (executeWrite) whether or not Claude Code matches case.
 WRITE_VERBS = ["create", "edit", "update", "delete", "remove", "add", "send", "post", "comment", "reply",
-               "transition", "assign", "schedule", "submit", "publish", "upload", "write"]
-USER_ASK = ["mcp__*__*%s*" % v for v in WRITE_VERBS]
+               "transition", "assign", "schedule", "submit", "publish", "upload", "write",
+               "exec", "trigger", "cancel", "upsert", "mute", "archive", "merge", "move", "sync", "retry", "fork",
+               "generate", "invoke", "start", "stop", "enable", "disable", "trash", "forward", "share", "register",
+               "rename", "reorder", "restore", "recover", "resume", "override", "clone", "copy", "import",
+               "append", "attach", "detach", "confirm", "push", "batch", "apply", "certify", "unblock", "manage",
+               "mitigate", "propose", "organize", "steer", "upscale", "follow", "reconnect", "unlabel", "unlink",
+               "unmark", "replace", "insert"]
+# Verbs that are also parts of read words (dataset, runtime, get_pull_request, connectors): whole
+# words only, between `_` or `-` separators.
+WRITE_WORDS = ["run", "set", "label", "link", "save", "deploy", "request", "connect", "mark", "use", "build"]
+USER_ASK = (["mcp__*__*%s*" % v for v in WRITE_VERBS] + ["mcp__*__*%s*" % v.capitalize() for v in WRITE_VERBS]
+            + ["mcp__*__" + f.replace("W", w) for w in WRITE_WORDS
+               for f in ("W", "W_*", "W-*", "*_W", "*-W", "*_W_*", "*_W-*", "*-W_*", "*-W-*")])
+# Tools named as reads; `pact doctor` lists the MCP tools seen recently that match neither list.
+READ_VERBS = {"get", "list", "search", "read", "fetch", "query", "view", "show", "describe", "find", "lookup",
+              "inspect", "analyze", "analyse", "aggregate", "preview", "download", "explore", "estimate",
+              "validate", "check", "count", "summarize", "whoami", "discover", "wait"}
+WORD_RE = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")  # words of a tool name: snake, kebab or camelCase
+MCP_NAME_RE = re.compile(rb"mcp__[A-Za-z0-9_-]+?__[A-Za-z0-9_-]+")
 # Hard rules for the auto mode classifier: no user consent clears them (the human pushes and merges).
 HARD_DENY = [
     "No Push [hard]: never write to a git remote, whatever the branch or the vehicle: git push (including "
@@ -956,7 +975,39 @@ def one_off_rules(allow):
     return [r for r in allow if r.startswith("Bash(") and re.search(r"(^Bash\(cd |;|&&|/tmp/|\| )", r)]
 
 
-def doctor():
+def unclassified_mcp_tools(perms, days=30):
+    """MCP tools named in the Claude Code transcripts of the last `days` days that match neither a write
+    pattern (PACT's or the user's own permission rules) nor a read verb. Read only; MCP servers are not
+    started, so tools never offered to a session are not seen."""
+    since = time.time() - days * 86400
+    names = set()
+    for path, subs in load_metrics().claude_transcripts():
+        for p in [path] + subs:
+            try:
+                if os.path.getmtime(p) < since:
+                    continue
+                with open(p, "rb") as f:  # by blocks of whole lines: a name never spans two blocks
+                    rest = b""
+                    for block in iter(lambda: f.read(8 << 20), b""):
+                        block = rest + block
+                        cut = block.rfind(b"\n") + 1
+                        names.update(MCP_NAME_RE.findall(block, 0, cut))
+                        rest = block[cut:]
+                    names.update(MCP_NAME_RE.findall(rest))
+            except OSError:
+                continue
+    rules = USER_ASK + [r for k in ("allow", "ask", "deny") for r in perms.get(k, []) if r.startswith("mcp__")]
+    rules += [r + "__*" for r in rules if "__" not in r[len("mcp__"):]]  # mcp__<server>: all its tools
+    written = re.compile("|".join(fnmatch.translate(r) for r in rules))
+    out = []
+    for name in sorted(n.decode() for n in names):
+        words = {w.lower() for w in WORD_RE.findall(name[len("mcp__"):].split("__", 1)[1])}
+        if not words & READ_VERBS and not written.match(name):
+            out.append(name)
+    return out
+
+
+def doctor(full_mcp=False):
     s = load_json(USER_SETTINGS)
     perms = s.get("permissions", {})
     print("Claude Code permissions (%s):" % USER_SETTINGS)
@@ -967,6 +1018,16 @@ def doctor():
     soft_ok = all(x in (s.get("autoMode") or {}).get("soft_deny", []) for x in SOFT_DENY)
     print("  PACT shared tool writes (ask rules, soft rule): %s" % ("ok" if ask_ok and soft_ok
                                                                     else "missing (run: pact install --claude)"))
+    try:
+        unknown = unclassified_mcp_tools(perms)
+    except Exception as e:  # a warning, never a failure
+        unknown = None
+        print("  MCP tools named neither as a read nor a write: not checked (%s)" % e)
+    if unknown is not None:
+        print("  MCP tools named neither as a read nor a write (last 30 days): %s" % (
+            "none" if not unknown else "%d, warning: %s%s; add your own ask rules for the writes "
+            "(~/pact/docs/permissions.md)" % (len(unknown), ", ".join(unknown if full_mcp else unknown[:10]),
+                                              "" if full_mcp or len(unknown) <= 10 else ", ... (all: --mcp)")))
     hard = (s.get("autoMode") or {}).get("hard_deny", [])
     print("  PACT auto mode hard rules (push, merge): %s" % ("ok" if all(h in hard for h in HARD_DENY)
                                                              else "missing (run: pact install --claude)"))
@@ -1030,7 +1091,7 @@ def main():
     elif cmd == "project-settings":
         project_settings(yes)
     elif cmd == "doctor":
-        sys.exit(doctor())
+        sys.exit(doctor("--mcp" in args))
     else:
         print(__doc__.strip())
         sys.exit(1)
