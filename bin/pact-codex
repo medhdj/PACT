@@ -37,13 +37,22 @@ def load_shared():
 pc = load_shared()
 
 # Exec rules: refused before any hook or approval, in every approval and sandbox mode. Exact prefixes
-# only (`git -C dir push` is not one): the PreToolUse guard catches the other forms.
+# only (`git -C dir push` is not one): the PreToolUse guard catches the other forms, and the forms that
+# depend on a flag (`glab mr create --auto-merge`, `az repos pr update --status completed`, API calls).
 RULES_TEXT = """# PACT (~/pact): agents never push or merge; the human does. Written by `pact install --codex`.
 prefix_rule(pattern = ["git", "push"], decision = "forbidden", justification = "PACT: the human pushes")
 prefix_rule(pattern = ["git", "subtree", "push"], decision = "forbidden", justification = "PACT: the human pushes")
 prefix_rule(pattern = ["gh", "pr", "merge"], decision = "forbidden", justification = "PACT: the human merges")
 prefix_rule(pattern = ["gh", "repo", "sync"], decision = "forbidden", justification = "PACT: the human pushes")
 prefix_rule(pattern = ["gh", "release", ["create", "upload", "edit", "delete"]], decision = "forbidden", justification = "PACT: the human publishes")
+prefix_rule(pattern = ["glab", "mr", ["merge", "accept"]], decision = "forbidden", justification = "PACT: the human merges")
+prefix_rule(pattern = ["glab", "release", ["create", "upload", "update", "delete"]], decision = "forbidden", justification = "PACT: the human publishes")
+prefix_rule(pattern = ["glab", ["repo", "project"], ["mirror", "publish"]], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["az", "repos", "ref", ["create", "delete"]], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["az", "repos", "import", "create"], decision = "forbidden", justification = "PACT: the human pushes")
+prefix_rule(pattern = ["tea", ["pulls", "pull", "pr"], ["merge", "m"]], decision = "forbidden", justification = "PACT: the human merges")
+prefix_rule(pattern = ["tea", ["releases", "release", "r"], ["create", "c", "delete", "rm", "edit", "e"]], decision = "forbidden", justification = "PACT: the human publishes")
+prefix_rule(pattern = ["tea", ["releases", "release", "r"], ["assets", "asset", "a"], ["create", "c", "delete", "rm"]], decision = "forbidden", justification = "PACT: the human publishes")
 """
 
 ROOT_BEGIN, ROOT_END = "# PACT:BEGIN (top-level keys)", "# PACT:END (top-level keys)"

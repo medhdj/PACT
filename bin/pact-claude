@@ -16,8 +16,10 @@ import importlib.util
 import json
 import os
 import re
+import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -71,12 +73,14 @@ HARD_DENY = [
     "gh repo sync, gh pr create when it would push the branch, gh release create, gh api or GraphQL calls that "
     "create, update or delete refs, tags, commits, releases or file contents (git/refs, git/tags, git/commits, "
     "repos/.../contents, releases, createCommitOnBranch, createRef), GitHub MCP tools that push, create "
-    "branches or write files. Local commits and local merges are fine. Under PACT (the user's agent method, "
-    "~/pact) the human pushes.",
+    "branches or write files; the same writes on any other forge, by its CLI or API (glab, az repos, tea, "
+    "Bitbucket's API): refs, mirrors, imports, releases. Local commits and local merges are fine. Under PACT "
+    "(the user's agent method, ~/pact) the human pushes.",
     "No Merge [hard]: never merge a pull request or arm or release its merge: gh pr merge (including --auto), "
     "merge-queue enqueue, enablePullRequestAutoMerge, mergePullRequest, enqueuePullRequest, "
     "gh api .../pulls/{n}/merge, GitHub MCP merge tools, ChatOps comments such as /merge, gh pr ready on a pull "
-    "request with auto-merge armed. Under PACT the human merges.",
+    "request with auto-merge armed; the same on any other forge (glab mr merge or --auto-merge, az repos pr "
+    "completion or auto-complete, tea pr merge, API merge endpoints). Under PACT the human merges.",
 ]
 # Soft rule for writes the ask globs cannot see (CLI, API calls, scripts, tools named otherwise).
 SOFT_DENY = [
@@ -89,7 +93,8 @@ SOFT_DENY = [
     "hard-denied regardless.",
 ]
 # Rules written by earlier versions; removed on install.
-OLD_HARD_DENY_PREFIXES = ("Never push to a git remote, whatever the branch", "Never merge a pull request or arm its merge")
+OLD_HARD_DENY_PREFIXES = ("Never push to a git remote, whatever the branch",
+                          "Never merge a pull request or arm its merge", "No Push [hard]: ", "No Merge [hard]: ")
 OLD_SOFT_DENY = ("Never run git push, whatever the branch or form (git -C <dir> push included): "
                  "under PACT the human pushes.")
 
@@ -107,19 +112,37 @@ WEAK_SECRETS = [
      r"(?i)(password|passwd|secret|api[_-]?key|token)\w*[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']"),
 ]
 
-COMMIT_RE = re.compile(
-    r"(?:^|[\s;&|(])git(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?=\s|$)")
+# git's options before its command (`-C dir`, `-c k=v`, `--git-dir .git`, `--no-pager`). GIT_VALUE_OPTS take
+# the next word as their value (git.c `handle_options`; https://git-scm.com/docs/git). Each option, and each
+# value, has one way to match: the branches start with different characters (a value is double-quoted,
+# single-quoted or bare; a flag name starts with a letter or digit and is never one of them alone), so the
+# search is linear. Values may be quoted with spaces (`--git-dir="a b"`, `-C"my dir"`); in the line rebuilt
+# from shell words, such an option is one single-quoted word (`'--git-dir=a b'`).
+GIT_VALUE_OPTS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source",
+                  "--super-prefix")
+_GIT_VALUE = "|".join(re.escape(o) for o in GIT_VALUE_OPTS)
+_QUOTED = r"\"[^\"]*\"\S*|'[^']*'\S*"
+_VALUE = r"(?:" + _QUOTED + r"|[^\s\"']\S*)"
+GIT_OPTS = (r"(?:\s+(?:(?:" + _GIT_VALUE + r")\s+" + _VALUE
+            + r"|(?!(?:" + _GIT_VALUE + r")(?!\S))(?:--|-)\w[\w-]*(?:=" + _VALUE + r"?|" + _QUOTED + r")?"
+            r"|--(?!\S)|'-[^']*'\S*))*")
+# git run by a path (`/usr/bin/git`, `bin/git`): checked for pushes only.
+GIT_PATH = r"(?:[^\s;&|()<>`'\"]*/)?"
+COMMIT_RE = re.compile(r"(?:^|[\s;&|(])git" + GIT_OPTS + r"\s+commit(?=\s|$)")
 # Commands that create commits without `git commit`: the guard cannot check their content.
 OTHER_COMMIT_RE = re.compile(
-    r"(?:^|[\s;&|(])git((?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*)"
+    r"(?:^|[\s;&|(])git(" + GIT_OPTS + r")"
     r"\s+(am|cherry-pick|rebase|merge|revert|pull|commit-tree)(?=\s|$)(?!\s+--(?:abort|quit)\b)")
 HEREDOC_START = re.compile(r"\$\(cat <<-?\s*'?(\w+)'?\n")
 # Writes to a git remote or a merge, by any form the agent may use. Checked on the whole command line
 # (chains included), after removing commit messages and heredoc bodies, which may mention them.
+# Other forges' CLIs are checked on shell words instead (FORGE_WRITES).
 REMOTE_WRITE_RE = re.compile(
-    r"(?:^|[\s;&|(`'\"])(?:git(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|--?[\w-]+(?:=\S+)?))*"
-    r"\s+(?:subtree\s+)?push\b|gh\s+pr\s+merge\b|gh\s+repo\s+sync\b|gh\s+release\s+(?:create|upload|edit|delete)\b)")
+    r"(?:^|[\s;&|(`'\"])" + GIT_PATH + r"(?:git" + GIT_OPTS
+    + r"\s+(?:subtree\s+)?push\b|gh\s+pr\s+merge\b|gh\s+repo\s+sync\b|gh\s+release\s+(?:create|upload|edit|delete)\b)")
 MAX_COMMAND = 64 * 1024
+# Seconds the PreToolUse guard may take before it refuses the command: well under the hooks' 15 s timeout.
+GUARD_BUDGET = 5
 SHELL_OPS = ";&|()<>\n"
 RUNS_RE = re.compile(r"\$\(|`")
 # Operators the lexer cannot tell from quoted or escaped text: such a line is checked word by word.
@@ -621,7 +644,7 @@ def shell_words(cmd):
             exempt.update((start + k, "pattern") for k in grep_pattern(w) if not RUNS_RE.search(w[k]))
         if w[:1] == ["git"] and "commit" in w:
             c = w.index("commit")
-            if all(w[k].startswith("-") or w[k - 1] in ("-C", "-c") for k in range(1, c)):
+            if all(w[k].startswith("-") or w[k - 1] in GIT_VALUE_OPTS for k in range(1, c)):
                 for k in range(c + 1, len(w)):
                     eq = w[k].startswith("--message=")
                     if eq or w[k - 1] in ("-m", "--message") or re.fullmatch(r"-[asvnq]*m", w[k - 1]):
@@ -632,14 +655,160 @@ def shell_words(cmd):
     return toks, exempt
 
 
+def flag_value(w, nxt, names):
+    """The value of flag `names` given as `w` (`--f=v`, `-Xv`, or `--f v` with nxt), lowercased; "" for the
+    flag without a value; None if w is not that flag."""
+    for name in names:
+        if w == name:
+            return (nxt or "").strip().lower() if nxt is not None and not nxt.startswith("-") else ""
+        if w.startswith(name + "=") or (len(name) == 2 and w.startswith(name) and len(w) > 2):
+            return w[len(name):].lstrip("=").strip().lower()
+    return None
+
+
+# Values that turn a boolean flag off (Go's strconv.ParseBool for glab; Azure CLI's three-state flags).
+FALSE_VALUES = ("false", "f", "0", "no", "n", "off")
+
+
+def glab_api_merge(w, nxt):
+    low = w.lower()
+    return bool(re.search(r"merge_requests/[^/\s]+/merge(?:_when_pipeline_succeeds)?(?![\w-])", low)
+                or "mutation" in low and "merge" in low and ("accept" in low or "automerge" in low))
+
+
+def glab_auto_merge(w, nxt):
+    """`--auto-merge` set (a boolean flag: its value only after `=`)."""
+    return w == "--auto-merge" or w.lower().startswith("--auto-merge=") and w[13:].strip().lower() not in FALSE_VALUES
+
+
+def api_write(w, nxt):
+    """A request that is not a GET: a method other than GET, or a body (`tea api` defaults to GET)."""
+    method = flag_value(w, nxt, ("-X", "--method"))
+    return (method not in (None, "", "get") or w in ("-d", "--data", "-f", "--field", "-F", "--Field", "--input")
+            or w.startswith(("--data=", "--field=", "--Field=", "--input=")))
+
+
+# Merges, auto-merges, releases and ref writes of other forges' CLIs (issue #14): (tool, words of the command,
+# conditions on the words after them). Each condition is a test of (word, next word); all must hold somewhere
+# in the rest of the simple command. Flags, with at most one value each, may come between the words.
+FORGE_WRITES = (
+    # GitLab: https://docs.gitlab.com/cli/
+    ("glab", ("mr", ("merge", "accept")), ()),
+    ("glab", ("mr", ("create", "new")), (glab_auto_merge,)),
+    ("glab", ("release", ("create", "upload", "update", "delete")), ()),
+    ("glab", (("repo", "project"), ("mirror", "publish")), ()),
+    ("glab", ("api",), (glab_api_merge,)),
+    # Azure DevOps: https://learn.microsoft.com/en-us/cli/azure/repos
+    ("az", ("repos", "pr", "update"), (lambda w, n: flag_value(w, n, ("--status",)) == "completed",)),
+    ("az", ("repos", "pr", ("create", "update")),
+     (lambda w, n: flag_value(w, n, ("--auto-complete", "--bypass-policy")) not in (None,) + FALSE_VALUES,)),
+    ("az", ("repos", "ref", ("create", "delete")), ()),
+    ("az", ("repos", "import", "create"), ()),
+    # Gitea and Forgejo: https://gitea.com/gitea/tea/src/branch/main/docs/CLI.md
+    ("tea", (("pulls", "pull", "pr"), ("merge", "m")), ()),
+    ("tea", (("releases", "release", "r"), ("create", "c", "delete", "rm", "edit", "e")), ()),
+    ("tea", (("releases", "release", "r"), ("assets", "asset", "a"), ("create", "c", "delete", "rm")), ()),
+    ("tea", ("api",), (lambda w, n: bool(re.search(r"pulls/[^/\s]+/merge(?![\w-])", w)), api_write)),
+)
+FORGE_TOOLS = {tool for tool, _, _ in FORGE_WRITES}
+# Flags read between two words of a command: enough for real commands, and a bound on the work per tool word.
+# More flags than this before the next word refuses the command (fail closed).
+MAX_FLAGS = 16
+
+
+def forge_tool(w):
+    """The forge CLI a word may run (`glab`, `bin/glab`, `$HOME/bin/glab`), or None. A value such as
+    `group/glab` counts too: reading it as a command start costs a bounded read and finds nothing."""
+    base = os.path.basename(w)
+    return base if base in FORGE_TOOLS and not w.startswith("-") else None
+
+
+def command_words(words, i, path):
+    """(index after `path`, the words of `path` found), `path` (a tuple of words or word sets) read from
+    words[i + 1:]; None if the words are not that command; "flags" past MAX_FLAGS flags between two words
+    (the command cannot be checked: refused). A flag takes the next word as its value unless that word is the
+    expected one."""
+    j, n, found = i + 1, len(words), []
+    for want in path:
+        want = (want,) if isinstance(want, str) else want
+        for _ in range(MAX_FLAGS + 1):
+            if j >= n:
+                return None
+            w = words[j]
+            j += 1
+            if w in want:
+                found.append(w)
+                break
+            if not w.startswith("-") or w == "-":
+                return None
+            if "=" not in w and j < n and not words[j].startswith("-") and words[j] not in want:
+                j += 1
+        else:
+            return "flags"
+    return j, found
+
+
+def forge_write(segments):
+    """The other forge's write command found in the simple commands (lists of words), or None. Linear in the
+    number of words: a condition is answered by the last word that meets it, computed once per segment."""
+    for words in segments:
+        last = {}
+        for i, w in enumerate(words):
+            tool = forge_tool(w)
+            if tool is None:
+                continue
+            for name, path, conditions in FORGE_WRITES:
+                if name != tool:
+                    continue
+                read = command_words(words, i, path)
+                if read is None:
+                    continue
+                if read == "flags":
+                    return "%s (more than %d flags in a row: not checked)" % (tool, MAX_FLAGS)
+                j, found = read
+                for cond in conditions:
+                    if cond not in last:
+                        last[cond] = max((k for k in range(len(words))
+                                          if cond(words[k], words[k + 1] if k + 1 < len(words) else None)),
+                                         default=-1)
+                if all(last[cond] >= j for cond in conditions):
+                    flag = [words[last[conditions[-1]]].split("\n")[0][:60]] if conditions else []
+                    return " ".join([tool] + found + flag)
+    return None
+
+
+def loose_commands(text):
+    """Simple commands (lists of words) of a text, split on shell operators, backticks and `$(` whatever the
+    quotes, quotes and backslashes dropped: for code inside a quoted word (`bash -c '…'`, `"$(…)"`) or a line
+    the lexer cannot split. Linear."""
+    return [[w for w in (x.strip("'\"\\") for x in part.split()) if w]
+            for part in re.split(r"\$\(|[;&|()<>`\n]", text)]
+
+
 def remote_write(cmd, sw=False):
     """The push or merge command found in a shell command line, or None. Only `git commit` messages are
-    ignored; a line that cannot be tokenized is searched as is. `sw`: shell_words(cmd), if already known."""
+    ignored. Words that may hold code (whitespace, a backtick, `$(`) are read again as commands; a line that
+    cannot be tokenized is read that way only. `sw`: shell_words(cmd), if already known."""
     sw = shell_words(cmd) if sw is False else sw
-    text = cmd if sw is None else " ".join(t if is_op(t) else shlex.quote(t)
-                                           for k, t in enumerate(sw[0]) if sw[1].get(k) != "message")
+    if sw is None:
+        segments = loose_commands(cmd)
+        text = cmd + " ; " + " ; ".join(" ".join(s) for s in segments)
+    else:
+        kept = [t for k, t in enumerate(sw[0]) if sw[1].get(k) != "message"]
+        text = " ".join(t if is_op(t) else shlex.quote(t) for t in kept)
+        segments, cur = [], []
+        for t in kept + [";"]:
+            if is_op(t):
+                segments.append(cur)
+                cur = []
+            else:
+                cur.append(t)
+        if any(not is_op(t) and (re.search(r"\s", t) or "`" in t or "$(" in t) for t in kept):
+            nested = loose_commands(" ".join(kept))
+            segments += nested
+            text += " ; " + " ; ".join(" ".join(s) for s in nested)
     m = REMOTE_WRITE_RE.search(" " + text)
-    return m.group(0).strip(" \t\n;&|(`'\"") if m else None
+    return m.group(0).strip(" \t\n;&|(`'\"") if m else forge_write(segments)
 
 
 def secret_name(word, prof):
@@ -689,16 +858,78 @@ def grep_pattern(args):
 
 
 def guard_pre():
-    """A bug in the guard must not let the command through: any error ends as a deny."""
+    """A bug in the guard must not let the command through: any error ends as a deny, and so does a check
+    that outlasts GUARD_BUDGET (a hook that times out may let the command run)."""
     try:
-        check_command()
+        inp = read_hook_input()
+        if not hasattr(os, "fork"):  # no fork (Windows): checked in this process, without the time budget
+            return decide_pre(inp)
+        timed_decision(inp)
     except Exception as e:
         decide("deny", "PACT: guard error (%s: %s); the command is refused. Stop and show the human the "
                        "command and this message." % (type(e).__name__, e))
 
 
-def check_command():
-    inp = read_hook_input()
+def timed_decision(inp):
+    """Decide in a child process and wait at most GUARD_BUDGET for it. A child, unlike a thread or a signal
+    handler, can be stopped in the middle of a regular expression search, which holds the interpreter. The
+    child leads its own process group, so a timeout also stops the commands it started (`git`)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # child: decides; its decision goes to the parent through the pipe
+        code = 1
+        try:
+            os.setpgid(0, 0)
+            os.close(r)
+            sys.stdout = os.fdopen(w, "w")
+            decide_pre(inp)
+            sys.stdout.flush()
+            code = 0
+        finally:
+            os._exit(code)
+    os.close(w)
+    try:
+        os.setpgid(pid, pid)  # also set by the child: whichever runs first
+    except OSError:
+        pass
+    deadline, out = time.monotonic() + GUARD_BUDGET, b""
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([r], [], [], left)[0]:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            os.close(r)
+            return decide("deny", "PACT: the guard ran out of time (over %d s) checking this command; the command "
+                                  "is refused. Split it into simpler commands, or show it to the human."
+                          % GUARD_BUDGET)
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        out += chunk
+    os.close(r)
+    status = os.waitpid(pid, 0)[1]
+    if status != 0:
+        how = ("signal %d" % os.WTERMSIG(status) if os.WIFSIGNALED(status)
+               else "exit code %d" % os.WEXITSTATUS(status))
+        return decide("deny", "PACT: guard error (the check stopped with %s); the command is refused. Stop "
+                              "and show the human the command and this message." % how)
+    sys.stdout.write(out.decode("utf-8", "replace"))
+
+
+def decide_pre(inp):
+    try:
+        check_command(inp)
+    except Exception as e:
+        decide("deny", "PACT: guard error (%s: %s); the command is refused. Stop and show the human the "
+                       "command and this message." % (type(e).__name__, e))
+
+
+def check_command(inp):
     cmd = (inp.get("tool_input") or {}).get("command") or ""
     if len(cmd) > MAX_COMMAND:  # parsing a huge line could outlast the hook timeout, which lets it run
         return decide("deny", "PACT: guard error (command longer than %d KB, not checked); the command is "
