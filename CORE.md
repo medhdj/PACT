@@ -28,8 +28,8 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
 3. **Memory lives in files, not in the conversation.** Long work has a state file
    (`.pact/chantiers/<chantier>/STATE.md`). Read it at session start, update it after every
    meaningful step. Never trust conversation memory for facts that matter.
-4. **One task = one branch/worktree = one session.** Parallelize only independent tasks; tasks touching
-   the PROFILE's hot files run one after another. In a worktree you created, run the PROFILE's
+4. **One task = one worktree on its own branch = one session.** Parallelize only independent tasks;
+   tasks touching the PROFILE's hot files run one after another. In a worktree you created, run the PROFILE's
    *New worktree setup* (if any) before building.
 5. **Never self-approve.** Conformity and review are done by fresh contexts (other sessions or
    sub-agents), given paths, not summaries.
@@ -52,5 +52,5 @@ Precedence: explicit human instruction > project PROFILE > this file > agent def
 
    Where PACT installed them, the agent's permission settings enforce these rules.
 8. **Trace failures.** Record what was tried, why it failed, and what was decided — in the state file.
-9. **Roles.** When asked to act as a role (study, orchestrator, dev, conformity, reviewer, feature, bugfix, lead, handoff),
-   read `~/pact/roles/<role>.md` and follow it.
+9. **Roles.** When asked to act as a role (setup, study, orchestrator, dev, conformity, reviewer, feature,
+   bugfix, lead, handoff), read `~/pact/roles/<role>.md` and follow it.

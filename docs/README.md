@@ -51,7 +51,7 @@ permission settings and a commit guard that checks agent commits.
 | **Knowledge** | Durable, human-approved facts about a project: decisions, pitfalls, review rules. |
 | **Chantier** | A body of work larger than one task: an epic, a migration, a big feature. Has its own folder and state file. |
 | **State file** | `STATE.md`: the current truth of a chantier. The orchestrator's memory. |
-| **Task** | One unit of work done by one worker, on one branch/worktree, with verifiable acceptance criteria. |
+| **Task** | One unit of work done by one worker, in one worktree on its own branch, with verifiable acceptance criteria. |
 | **Worker** | An agent session executing one task (dev) or verifying it (conformity, reviewer). |
 | **Orchestrator** | The agent session that plans a chantier, launches workers, checks their results and reports to the human. |
 | **Worktree** | A git feature: several checkouts of the same repository in different folders, one branch each. |

@@ -24,7 +24,7 @@ PACT addresses each of these with a small set of rules, roles and files.
 | Beat | Meaning |
 |---|---|
 | **Plan** | Write down what will be done and how it will be proven; a human approves non-trivial plans. |
-| **Act** | One agent implements one task in an isolated branch/worktree. |
+| **Act** | One agent implements one task in an isolated worktree on its own branch. |
 | **Check** | The agent proves its work; a fresh agent reviews it; a human decides. |
 | **Trace** | Decisions, progress and failures are written to files that survive the session. |
 

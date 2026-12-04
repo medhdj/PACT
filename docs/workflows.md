@@ -119,7 +119,7 @@ If the ticket needs an investigation first, run a [study](#study) and pass its `
 
 **Goal:** fix one bug, with proof that it is fixed and stays fixed.
 
-1. Create a worktree/branch for the bug from the right base (the development branch, or the release
+1. Create a worktree on its own branch for the bug from the right base (the development branch, or the release
    branch for a production hotfix).
 2. Start a session in it: `/pact-bugfix <ticket or description>`.
 3. The agent finds the root cause, then **writes a test that fails because of the bug and shows it

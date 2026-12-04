@@ -110,7 +110,7 @@ documentation, set `Orchestration: <tool>` in the profile, and test with a singl
 The orchestrator still plans, checks and reports (`adapters/manual.md`). For each task it writes the
 worker spec as a ready-to-paste prompt. You:
 
-1. create the worktree/branch for the task;
+1. create a worktree on its own branch for the task;
 2. open a new agent session there and paste the spec;
 3. when the worker finishes, tell the orchestrator where the report file is;
 4. open new sessions in the same worktree for the conformity verifier and the reviewer, and paste
