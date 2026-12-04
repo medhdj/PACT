@@ -11,7 +11,7 @@
 ├── roles/                      role playbooks
 │   ├── study.md  orchestrator.md  dev.md  conformity.md  reviewer.md  reviewer-external.md
 │   ├── verification.md         procedure: conformity ∥ reviewer when there is no orchestrator
-│   └── feature.md bugfix.md lead.md handoff.md
+│   └── feature.md bugfix.md lead.md handoff.md setup.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md; agent price tables
 ├── templates/                  copied by `pact init` and `pact new-chantier`
 │   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
@@ -87,6 +87,7 @@ What a human starts. Everything else is launched by these.
 
 | You want to… | Start | It launches, by itself |
 |---|---|---|
+| Fill a project's profile after `pact init` | `/pact-setup` | — |
 | Investigate a question, prepare a change | `/pact-study <topic>` | — (writes `HANDOFF.md` for the executor) |
 | Run an epic, a migration, a multi-task feature | `/pact-orchestrator <chantier>` | dev, conformity, reviewer workers |
 | Deliver a small feature ticket (one task) | `/pact-feature <ticket>` | conformity + reviewer |
@@ -106,6 +107,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 
 | Role | Command (Claude Code) | Input | Output | Edits code |
 |---|---|---|---|---|
+| setup | `/pact-setup` | A repository after `pact init` | `PROFILE.md` (+ `knowledge/modules.md` if long) | No |
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | internal (launched by orchestrator) | A task spec | Code + report | Yes |

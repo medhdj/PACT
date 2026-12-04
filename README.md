@@ -54,7 +54,7 @@ echo 'export PATH="$HOME/pact/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 pact install          # connects the agents it finds; shows every change and asks first
 
 cd ~/code/my-app
-pact init             # creates .pact/: fill in .pact/PROFILE.md (one screen: commands, risky areas, git rules)
+pact init             # creates .pact/; then run /pact-setup in the repository to fill .pact/PROFILE.md
 pact permissions      # Claude Code: the profile's secret files unreadable, .pact/ writable without prompts
 pact doctor           # checks what is installed and enforced
 ```
@@ -97,6 +97,7 @@ this codebase (`./gradlew :login:test`, `pnpm test`, `cargo test`, …).
 
 | You want to… | Role |
 |---|---|
+| Fill a project's profile after `pact init` | `/pact-setup` |
 | Fix a bug | `/pact-bugfix <ticket or description>` |
 | Deliver a small feature | `/pact-feature <ticket or description>` |
 | Review a diff, a pull request or a patch | `/pact-reviewer <what to review>` |

@@ -32,7 +32,7 @@ pact init
 pact doctor
 ```
 
-Fill `.pact/PROFILE.md` with an agent as described in
+Fill `.pact/PROFILE.md` with `/pact-setup` as described in
 [Setting up a project](project-setup.md#2-fill-the-profile-with-an-agent), and review it yourself.
 Decide whether `.pact/` is committed or kept local, and write the decision in the profile's
 *Git rules*.

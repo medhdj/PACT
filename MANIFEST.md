@@ -62,6 +62,7 @@ a project's git configuration.
 
 | Work | Shape | Roles |
 |---|---|---|
+| **Project setup** | 1 session after `pact init` → `PROFILE.md` | setup |
 | **Study** | 1 session → study artifact + `HANDOFF.md` | study |
 | **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, conformity, reviewer |
 | **Small feature** (one task) | 1 worktree, 1 session | feature (+ conformity and reviewer in fresh contexts) |

@@ -44,31 +44,8 @@ pact doctor        # "Project PACT folder: ~/code/my-app/.pact"
 
 ## 2. Fill the profile with an agent
 
-Open a new agent session in the repository and paste:
-
-```
-Fill .pact/PROFILE.md (in the main checkout) for this repository.
-- Stack: language, framework, build system, min/target versions, key libraries.
-- Proof commands: setup, build, unit tests (all and one module), lint, instrumented/e2e.
-  Run each command and keep only the ones that work; note their duration.
-- Module map: each module, its responsibility, its main dependencies.
-  If it does not fit in ~15 lines, put it in .pact/knowledge/modules.md and link it.
-- Hot files: files many changes tend to touch (build config, dependency catalog, manifest,
-  navigation, dependency injection setup, …). Use git history to find them:
-  the most frequently changed files across unrelated commits.
-- Risk zones: auth, payment, personal data, security, CI/release, data migrations, and anything
-  this codebase treats as critical.
-- Conventions: architecture pattern, naming, testing style, anything a newcomer gets wrong; the languages used (conversation, PACT files, tickets, code).
-- Git rules: base branch, branch naming, whether .pact/ is committed or local. In the ```pact
-  block, replace every <fill>: the commit message format as a regex (from the project's conventions
-  and git history), forbidden trailers, files agents never commit, risk-zone and hot-file paths as
-  globs, secret files agents must never read (files, not environment variables); `none` when empty.
-  Keep "never push" and "agent_commits: human"; the human decides on "guarded".
-- Shared tools: the shared tools agents may use on this project (ticketing, wiki, observability,
-  remote config, chat), read-only by default; list exceptions only when the human gives them.
-- Keep the whole file to one screen. Mark anything you are unsure about with (?).
-Do not modify anything else in the repository. Show me the result.
-```
+In the repository, start a new agent session with `/pact-setup` (Codex: `$pact-setup`; an agent
+without skills: *"Read ~/pact/roles/setup.md and follow it."*).
 
 Then **read the profile yourself** and fix it. Every agent will trust it, so mistakes here spread
 everywhere. Run `pact doctor`: it reports the guard config as `valid` or lists each error with its
@@ -80,8 +57,7 @@ line, then prints the rules in force. Until the block is valid, every `git commi
 - Proof commands are exact and verified, including a **fast per-module command** (agents run it often).
 - Hot files and risk zones are explicit lists of paths or patterns, not descriptions.
 - `Max parallel workers` reflects what the machine can actually run (builds are heavy).
-- **A fresh worktree builds.** Test it: `git worktree add` a clean one and run the build command.
-  Anything it needs that git does not provide goes to user-level config (Gradle: `~/.gradle/init.d/`
+- **A fresh worktree builds** ([the setup role](../roles/setup.md) tests it). Anything it needs that git does not provide goes to user-level config (Gradle: `~/.gradle/init.d/`
   for repository tweaks, `~/.gradle/gradle.properties` for properties; env vars in your shell
   profile), or into an idempotent script named under *New worktree setup*.
 

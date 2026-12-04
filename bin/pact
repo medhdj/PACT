@@ -3,9 +3,9 @@
 set -euo pipefail
 
 PACT_HOME="${PACT_HOME:-$HOME/pact}"
-ROLES="study orchestrator dev conformity reviewer feature bugfix lead handoff"
+ROLES="setup study orchestrator dev conformity reviewer feature bugfix lead handoff"
 # Roles a human starts. dev and conformity are internal: other roles launch them from their spec.
-ENTRY_ROLES="study orchestrator feature bugfix reviewer lead handoff"
+ENTRY_ROLES="setup study orchestrator feature bugfix reviewer lead handoff"
 IMPORT_LINE="@~/pact/CORE.md"
 # Verifiers launched as sub-agents (roles/verification.md): only the tools their role needs, so they
 # start with a small context; conformity runs on a lighter model (docs/metrics.md, cost levers).
@@ -17,6 +17,7 @@ die() { echo "pact: $*" >&2; exit 1; }
 
 role_description() {
   case "$1" in
+    setup)        echo "PACT setup role: fill the project PROFILE after pact init (verified proof commands, a fresh worktree that builds, a valid guard block), then the human reads it." ;;
     study)        echo "PACT study role: investigate a question or future change, compare options, write the study and HANDOFF.md. No production code." ;;
     orchestrator) echo "PACT orchestrator role: run a chantier (plan, dispatch dev and reviewer workers, check conformity, human gates, STATE.md as memory). Never edits code." ;;
     dev)          echo "PACT dev worker role: implement one self-contained task with evidence (tests/build output)." ;;
@@ -220,7 +221,7 @@ cmd_init() {
   sed -e "s|<project>|$name|g" -e "s|<YYYY-MM-DD>|$(date +%F)|" "$PACT_HOME/templates/PROFILE.md" > "$dir/PROFILE.md"
   cp "$PACT_HOME/templates/knowledge/"*.md "$dir/knowledge/"
   echo "Created $dir"
-  echo "Next: fill $dir/PROFILE.md (see ~/pact/docs/project-setup.md), then run: pact permissions"
+  echo "Next: in this repository, run /pact-setup (Codex: \$pact-setup) to fill $dir/PROFILE.md, read the profile yourself, then run: pact permissions"
   echo "Git: decide whether .pact/ is committed with the project or kept local (e.g. .gitignore or .git/info/exclude)."
 }
 

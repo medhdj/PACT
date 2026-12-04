@@ -85,6 +85,7 @@ Because the lookup goes through the main checkout, every worktree of the reposit
 
 | Role | Purpose | Writes code? |
 |---|---|---|
+| **setup** | Fill the project profile after `pact init`; the human reads it | No |
 | **study** | Investigate a question, compare options, recommend, hand off | No |
 | **orchestrator** | Run a chantier: plan, launch workers, merge verifier reports, report | No |
 | **dev** | Implement one task with proof | Yes |
