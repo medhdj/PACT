@@ -123,7 +123,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 | Command | Description |
 |---|---|
 | `pact install [--claude] [--codex] [--yes]` | Connect PACT to every detected agent, or only to the ones given. For Claude Code and Codex, also shows and applies the permission settings and the commit guard (`--yes`: without asking) |
-| `pact uninstall` | Remove the agent connections (keeps `~/pact`) |
+| `pact uninstall [--yes]` | Remove the agent connections (keeps `~/pact`); for Claude Code, puts back the default permission mode PACT replaced (`--yes`: without asking) |
 | `pact init` | In a repository: create `.pact/` in its main checkout from the templates (no git changes) |
 | `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md` and `reports/` |
 | `pact link` | Write an `AGENTS.md` pointing to CORE in the current worktree (for other agents) |

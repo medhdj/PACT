@@ -173,6 +173,7 @@ ISSUE9_COMMANDS = {"dotenv": "cat .env", "ssh_key": "cat id_rsa", "pem": "cat se
 # Issue #9: one concrete file name per default pattern (SECRET_FILES), each one denied.
 DEFAULT_SECRET_NAMES = {".env": ".env", ".env.*": ".env.local", "*.pem": "server.pem",
                         "id_rsa": "id_rsa", "id_ed25519": "id_ed25519", "id_ecdsa": "id_ecdsa", "id_dsa": "id_dsa",
+                        "id_ecdsa_sk": "id_ecdsa_sk", "id_ed25519_sk": "id_ed25519_sk",
                         "*.p12": "cert.p12", "*.pfx": "cert.pfx", "*.jks": "release.jks",
                         "*.keystore": "debug.keystore", "credentials*.json": "credentials-prod.json",
                         ".npmrc": ".npmrc", ".netrc": ".netrc", ".pypirc": ".pypirc"}
@@ -514,8 +515,8 @@ class DefaultSecretFiles(unittest.TestCase):
 
     def test_permission_rules_use_the_same_set(self):
         self.assertEqual(pcx.pc.SECRET_FILES, pc.SECRET_FILES)
-        home = ["~/.env", "~/.ssh/id_rsa", "~/.ssh/id_ed25519", "~/.ssh/id_ecdsa", "~/.ssh/id_dsa", "~/.npmrc",
-                "~/.netrc", "~/.pypirc"]
+        home = ["~/.env", "~/.ssh/id_rsa", "~/.ssh/id_ed25519", "~/.ssh/id_ecdsa", "~/.ssh/id_dsa",
+                "~/.ssh/id_ecdsa_sk", "~/.ssh/id_ed25519_sk", "~/.npmrc", "~/.netrc", "~/.pypirc"]
         self.assertEqual(list(pc.HOME_SECRET_PATHS), home)
         deny = [r for r in pc.USER_DENY if r.startswith("Read(")]
         self.assertEqual(deny, ["Read(**/%s)" % p for p in pc.SECRET_FILES] + ["Read(%s)" % p for p in home])
@@ -547,8 +548,11 @@ class SettingsUpgrade(unittest.TestCase):
         path = os.path.join(self.home, ".claude", "settings.json")
         os.makedirs(os.path.dirname(path))
         mine = ["Bash(npm publish)", "Read(**/secrets.txt)"]
+        # A base install also wrote its hooks: they tell its rules from the user's own (issue #13).
+        base_hook = {"matcher": "Bash", "hooks": [{"type": "command", "command": "/x/bin/pact-claude guard-pre"}]}
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"permissions": {"deny": mine[:1] + BASE_USER_DENY + mine[1:]}}, f)
+            json.dump({"permissions": {"deny": mine[:1] + BASE_USER_DENY + mine[1:]},
+                       "hooks": {"PreToolUse": [base_hook]}}, f)
         self.run_script(CLAUDE)
         with open(path, encoding="utf-8") as f:
             deny = json.load(f)["permissions"]["deny"]

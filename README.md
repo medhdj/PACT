@@ -181,8 +181,8 @@ instructed.
 
 `pact install` adds the core rules, the role commands, permission settings and hooks to your agents'
 user configuration; it shows a diff, asks first and keeps a backup. For Claude Code it also sets
-auto mode as the default permission mode, which `pact uninstall` leaves in place while removing the
-rest ([details](docs/getting-started.md#what-pact-install-changes)). In a repository, PACT only
+auto mode as the default permission mode; `pact uninstall` removes the rest and puts back the mode you
+had ([details](docs/getting-started.md#what-pact-install-changes)). In a repository, PACT only
 creates a `.pact/` folder. It never changes the project's git configuration;
 whether `.pact/` is committed is your choice.
 </details>

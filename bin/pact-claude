@@ -27,12 +27,19 @@ import time
 PACT_HOME = os.path.abspath(os.environ.get("PACT_HOME") or os.path.expanduser("~/pact"))
 SELF = os.path.join(PACT_HOME, "bin", "pact-claude")
 USER_SETTINGS = os.path.expanduser("~/.claude/settings.json")
+# What `pact install` gives back on uninstall (the user's default mode, the user's own entries equal to
+# PACT's): kept next to the settings, not inside them.
+USER_RECORD = os.path.expanduser("~/.claude/pact-install.json")
+PACT_MODE = "auto"
+# Claude Code's permission modes: uninstall puts back only one of these.
+KNOWN_MODES = ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 
 # Files agents never read, in every project: file-name globs, matched without case by the guard. Defined
 # once: the guard, the Claude Code deny rules and the Codex permission profile use it; a PROFILE's
 # secret_files add to it. No exceptions (`.env.example`): deny rules cannot express them.
-SECRET_FILES = (".env", ".env.*", "*.pem", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "*.p12", "*.pfx",
-                "*.jks", "*.keystore", "credentials*.json", ".npmrc", ".netrc", ".pypirc")
+SECRET_FILES = (".env", ".env.*", "*.pem", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "id_ecdsa_sk",
+                "id_ed25519_sk", "*.p12", "*.pfx", "*.jks", "*.keystore", "credentials*.json", ".npmrc", ".netrc",
+                ".pypirc")
 # Where the exact names usually live outside a project: SSH keys in ~/.ssh, the others in the home folder.
 HOME_SECRET_PATHS = tuple(("~/.ssh/" if g.startswith("id_") else "~/") + g
                           for g in SECRET_FILES if not set(g) & set("*?["))
@@ -1083,28 +1090,35 @@ def load_json(path):
         die("%s is not valid JSON; fix it first" % path)
 
 
-def merge_list(container, key, add=(), remove=()):
-    lst = [x for x in container.get(key, []) if x not in remove and x not in add]
-    lst += list(add)
+def merge_list(container, key, add=(), remove=(), keep=()):
+    """Entries of `add` appended, those of `remove` dropped; entries in `keep` (the user's own) stay in place."""
+    lst = [x for x in container.get(key, []) if x in keep or (x not in remove and x not in add)]
+    lst += [x for x in add if x not in lst]
     if lst:
         container[key] = lst
     else:
         container.pop(key, None)
 
 
-def write_with_diff(path, old, new, yes):
+def write_with_diff(path, old, new, yes, note=None, before_write=None):
+    """True once `path` holds `new` (written or already up to date), False if the human declined.
+    `before_write` runs once the change is accepted, before `path` is written."""
     if new == old:
         print("%s: already up to date" % path)
-        return
+        return True
     a = json.dumps(old, indent=2, ensure_ascii=False).splitlines()
     b = json.dumps(new, indent=2, ensure_ascii=False).splitlines()
     print("\n".join(difflib.unified_diff(a, b, path + " (current)", path + " (with PACT)", lineterm="")))
+    if note:
+        print(note)
     if not yes:
         if not sys.stdin.isatty():
             die("not a terminal: read the diff above, then re-run with --yes to apply it")
         if input("Apply these changes to %s? [y/N] " % path).strip().lower() not in ("y", "yes"):
             print("Nothing changed.")
-            return
+            return False
+    if before_write:
+        before_write()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):
         backup = path + ".pact-backup-" + time.strftime("%Y%m%d-%H%M%S")
@@ -1116,6 +1130,7 @@ def write_with_diff(path, old, new, yes):
         f.write("\n")
     os.replace(tmp, path)
     print("Updated " + path)
+    return True
 
 
 def is_pact_hook(entry):
@@ -1123,29 +1138,128 @@ def is_pact_hook(entry):
                for h in entry.get("hooks", []))
 
 
+# The lists PACT adds to, with the entries that are PACT's ("$defaults" when PACT adds it to an empty list).
+USER_LISTS = (("permissions", "deny", USER_DENY), ("permissions", "allow", USER_ALLOW),
+              ("permissions", "ask", USER_ASK), ("autoMode", "soft_deny", SOFT_DENY + ["$defaults"]),
+              ("autoMode", "hard_deny", HARD_DENY + ["$defaults"]))
+
+
+def pact_installed(s):
+    """Settings already carrying a PACT install, of any version: its hooks or its auto mode rules."""
+    hooks = s.get("hooks") or {}
+    if any(is_pact_hook(e) for ev in ("PreToolUse", "PostToolUse", "Stop") for e in hooks.get(ev, [])):
+        return True
+    am = s.get("autoMode") or {}
+    return (any(x == OLD_SOFT_DENY or x in SOFT_DENY for x in am.get("soft_deny", []))
+            or any(x in HARD_DENY or str(x).startswith(OLD_HARD_DENY_PREFIXES) for x in am.get("hard_deny", [])))
+
+
+def read_record():
+    """The install record, or {} when there is none or it is damaged (one warning, never a stop)."""
+    try:
+        with open(USER_RECORD, encoding="utf-8") as f:
+            rec = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        rec = None
+    if not isinstance(rec, dict):
+        print("Warning: %s is damaged; ignored (no record of your settings before PACT)." % USER_RECORD)
+        return {}
+    kept = rec.get("kept") if isinstance(rec.get("kept"), dict) else {}
+    rec["kept"] = {k: v for k, v in kept.items() if isinstance(v, list)}
+    if not isinstance(rec.get("defaultMode"), dict):
+        rec.pop("defaultMode", None)
+    return rec
+
+
+def write_record(rec):
+    os.makedirs(os.path.dirname(USER_RECORD), exist_ok=True)
+    with open(USER_RECORD + ".pact-tmp", "w", encoding="utf-8") as f:
+        json.dump(rec, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(USER_RECORD + ".pact-tmp", USER_RECORD)
+
+
+def install_record(s, rec):
+    """What uninstall gives back: the user's default mode and the user's own entries equal to PACT's.
+    PACT's values are never recorded as the user's. With a record, PACT is present when the settings hold
+    its hooks, its auto mode rules or an entry of its lists the record does not keep as the user's: then
+    `kept` stays and a mode the user set since (not PACT's) becomes `previous`. Otherwise the record is
+    stale and is rebuilt. Without a record, settings that already carry PACT (an install made before
+    records) record only a mode that is not PACT's."""
+    perms = s.get("permissions") or {}
+    kept = (rec or {}).get("kept", {})
+    present = rec and (pact_installed(s) or any(
+        x in pact and x != "$defaults" and x not in kept.get("%s.%s" % (section, key), [])
+        for section, key, pact in USER_LISTS for x in (s.get(section) or {}).get(key, [])))
+    if present:
+        if perms.get("defaultMode") == PACT_MODE:
+            return rec
+        rec = {"version": 1, "kept": kept}
+    elif not rec and pact_installed(s):
+        if perms.get("defaultMode") == PACT_MODE:
+            return {}
+        rec = {"version": 1, "kept": {}}
+    else:
+        kept = {}
+        for section, key, pact in USER_LISTS:
+            mine = [x for x in (s.get(section) or {}).get(key, []) if x in pact]
+            if mine:
+                kept["%s.%s" % (section, key)] = mine
+        rec = {"version": 1, "kept": kept}
+    rec["defaultMode"] = {"pact": PACT_MODE}
+    if "defaultMode" in perms:
+        rec["defaultMode"]["previous"] = perms["defaultMode"]
+    return rec
+
+
 def user_settings(yes, remove):
     old = load_json(USER_SETTINGS)
     s = json.loads(json.dumps(old))
+    saved = read_record()
+    rec = saved if remove else install_record(old, saved)
+    kept = rec.get("kept") or {}
     perms = s.setdefault("permissions", {})
-    merge_list(perms, "deny", () if remove else USER_DENY, USER_DENY)
-    merge_list(perms, "allow", () if remove else USER_ALLOW, USER_ALLOW)
-    merge_list(perms, "ask", () if remove else USER_ASK, USER_ASK)
+    for name, pact in (("deny", USER_DENY), ("allow", USER_ALLOW), ("ask", USER_ASK)):
+        merge_list(perms, name, () if remove else pact, pact, kept.get("permissions." + name, []))
+    note = None
+    mode, current = rec.get("defaultMode"), perms.get("defaultMode")
     if not remove:
-        perms["defaultMode"] = "auto"
+        if current != PACT_MODE:
+            back = ("pact uninstall puts back %s" % mode.get("previous", "(not set)") if mode
+                    else "pact uninstall leaves it")
+            note = "Default permission mode: %s -> %s (%s)" % (current or "(not set)", PACT_MODE, back)
+        perms["defaultMode"] = PACT_MODE
+    elif mode and current == mode.get("pact") and mode.get("previous", "default") not in KNOWN_MODES:
+        note = ("Warning: the recorded default mode %r is not a Claude Code mode; permissions.defaultMode is "
+                "left as is (%s)." % (mode.get("previous"), current))
+    elif mode and current == mode.get("pact"):
+        if "previous" in mode:
+            perms["defaultMode"] = mode["previous"]
+        else:
+            perms.pop("defaultMode", None)
+        note = "Default permission mode: %s -> %s (as before PACT)" % (current, mode.get("previous", "(not set)"))
+    elif "defaultMode" in perms:
+        note = ("Note: permissions.defaultMode is left as is (%s): %s; change it yourself if needed."
+                % (current, "changed since PACT was installed" if mode else "no record of its value before PACT"))
     am = s.setdefault("autoMode", {})
-    sd = [x for x in am.get("soft_deny", []) if x != OLD_SOFT_DENY and x not in SOFT_DENY]
+    keep = kept.get("autoMode.soft_deny", [])
+    sd = [x for x in am.get("soft_deny", []) if x in keep or (x != OLD_SOFT_DENY and x not in SOFT_DENY)]
     if not remove:
-        sd = (sd or ["$defaults"]) + SOFT_DENY
-    elif sd == ["$defaults"]:
+        sd = (sd or ["$defaults"]) + [x for x in SOFT_DENY if x not in sd]
+    elif sd == ["$defaults"] and "$defaults" not in keep:
         sd = []
     if sd:
         am["soft_deny"] = sd
     else:
         am.pop("soft_deny", None)
-    hd = [x for x in am.get("hard_deny", []) if x not in HARD_DENY and not x.startswith(OLD_HARD_DENY_PREFIXES)]
+    keep = kept.get("autoMode.hard_deny", [])
+    hd = [x for x in am.get("hard_deny", [])
+          if x in keep or (x not in HARD_DENY and not x.startswith(OLD_HARD_DENY_PREFIXES))]
     if not remove:
-        hd = (hd or ["$defaults"]) + HARD_DENY
-    elif hd == ["$defaults"]:
+        hd = (hd or ["$defaults"]) + [x for x in HARD_DENY if x not in hd]
+    elif hd == ["$defaults"] and "$defaults" not in keep:
         hd = []
     if hd:
         am["hard_deny"] = hd
@@ -1171,9 +1285,15 @@ def user_settings(yes, remove):
     for key in ("permissions", "autoMode", "hooks"):
         if not s.get(key):
             s.pop(key, None)
-    write_with_diff(USER_SETTINGS, old, s, yes)
+    # The record is written before the settings: a failed write cannot lose the mode to give back.
+    record = (lambda: write_record(rec)) if not remove and rec and rec != saved else None
+    if not write_with_diff(USER_SETTINGS, old, s, yes, None if remove else note, record):
+        return
     if remove:
-        print("Note: permissions.defaultMode is left as is; change it yourself if needed.")
+        if note:
+            print(note)
+        if os.path.exists(USER_RECORD):
+            os.remove(USER_RECORD)
 
 
 def project_settings(yes):

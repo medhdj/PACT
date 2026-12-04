@@ -29,7 +29,8 @@ PACT puts the protection where it holds instead:
 
 Both commands show a diff and ask before writing, and keep a backup next to the file. They merge
 into your existing settings (other hooks, rules and keys are kept) and can be re-run safely.
-`pact uninstall` removes the user-level entries, except `defaultMode`.
+`pact uninstall` removes the user-level entries, keeps your own rules (even those identical to PACT's)
+and puts back the `defaultMode` you had before PACT, unless you changed it since.
 
 The auto mode configuration is read only from user (or managed) settings, never from a project's
 files: a repository cannot widen its own permissions. An agent cannot do it either: the classifier
@@ -38,7 +39,8 @@ blocks an agent that edits its own permission settings. You run these commands y
 ## Secret files
 
 The default set, in every project, with or without a PROFILE: `.env`, `.env.*`, `*.pem`, `id_rsa`,
-`id_ed25519`, `id_ecdsa`, `id_dsa`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `credentials*.json`,
+`id_ed25519`, `id_ecdsa`, `id_dsa`, `id_ecdsa_sk`, `id_ed25519_sk`, `*.p12`, `*.pfx`, `*.jks`,
+`*.keystore`, `credentials*.json`,
 `.npmrc`, `.netrc`, `.pypirc`. A PROFILE's `secret_files` adds to it (for example `*.key`); nothing
 removes a default. One definition gives all three layers:
 

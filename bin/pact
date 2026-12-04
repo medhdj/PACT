@@ -188,17 +188,25 @@ EOF
 }
 
 cmd_uninstall() {
+  YES=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) YES="--yes" ;;
+      *) die "unknown option $1 (use --yes)" ;;
+    esac
+    shift
+  done
   for role in $ROLES; do rm -rf "$HOME/.claude/skills/pact-$role"; done
   for role in $VERIFIER_ROLES; do rm -f "$HOME/.claude/agents/pact-$role.md"; done
   if command -v python3 >/dev/null 2>&1; then
-    "$PACT_HOME/bin/pact-claude" user-settings --remove \
+    "$PACT_HOME/bin/pact-claude" user-settings --remove $YES \
       || echo "Claude Code permissions: left in place"
   fi
   strip_block "$HOME/.claude/CLAUDE.md"
   for role in $ROLES; do rm -rf "$CODEX_SKILLS/pact-$role"; done
   for role in $VERIFIER_ROLES; do rm -f "$CODEX_DIR/agents/pact-$role.toml"; done
   if [ -f "$CODEX_DIR/hooks.json" ] || [ -f "$CODEX_DIR/rules/pact.rules" ]; then
-    command -v python3 >/dev/null 2>&1 && "$PACT_HOME/bin/pact-codex" user-settings --remove \
+    command -v python3 >/dev/null 2>&1 && "$PACT_HOME/bin/pact-codex" user-settings --remove $YES \
       || echo "Codex guard and permissions: left in place"
   fi
   strip_block "$CODEX_DIR/AGENTS.md"
@@ -289,7 +297,7 @@ cmd_doctor() {
 
 case "${1:-}" in
   install)      shift; cmd_install "$@" ;;
-  uninstall)    cmd_uninstall ;;
+  uninstall)    shift; cmd_uninstall "$@" ;;
   init)         cmd_init ;;
   new-chantier) shift; cmd_new_chantier "$@" ;;
   link)         cmd_link ;;
@@ -301,7 +309,8 @@ usage: pact <command>
   install [--claude] [--codex] [--yes]
                                  connect PACT to detected agents (or only the ones given);
                                  for Claude Code, also shows and applies the permission settings
-  uninstall                      remove the agent connections
+  uninstall [--yes]              remove the agent connections; for Claude Code, also puts back
+                                 the default permission mode PACT replaced
   init                           create .pact/ in the current repository's main checkout
   new-chantier <chantier>        create .pact/chantiers/<chantier>/ with STATE.md
   link                           write an AGENTS.md pointing to CORE (for other agents)
