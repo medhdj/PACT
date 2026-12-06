@@ -42,7 +42,7 @@ check the executor's plan against the study's conclusions.
 
 ### Setup
 ```bash
-pact new-chantier login-migration     # in the repository, if the folder does not exist yet
+pact new-chantier checkout-redesign     # in the repository, if the folder does not exist yet
 ```
 Put the study's `HANDOFF.md` in the chantier folder if there is one.
 
@@ -50,7 +50,7 @@ Put the study's `HANDOFF.md` in the chantier folder if there is one.
 Open a session in the chantier's main worktree:
 
 ```
-/pact-orchestrator login-migration
+/pact-orchestrator checkout-redesign
 ```
 
 The orchestrator then proceeds in stages, stopping at each gate:
@@ -75,7 +75,7 @@ How workers are launched (by Orca, another tool, or by you) is described in
 [Multi-agent orchestration](orchestration.md).
 
 ### Resuming after a restart
-Open a new session and run `/pact-orchestrator login-migration` again. The boot stage
+Open a new session and run `/pact-orchestrator checkout-redesign` again. The boot stage
 rebuilds everything from `STATE.md` and from the orchestration tool's live state.
 
 ---

@@ -100,10 +100,10 @@ always check, what to skip (generated code, formatting). Max 30 lines.
 ## 4. Create a chantier when needed
 
 ```bash
-pact new-chantier login-migration
+pact new-chantier checkout-redesign
 ```
 
-Creates `.pact/chantiers/login-migration/STATE.md` (and `reports/`) in the main checkout, even when
+Creates `.pact/chantiers/checkout-redesign/STATE.md` (and `reports/`) in the main checkout, even when
 run from a worktree. See [Workflows](workflows.md#chantier).
 
 A chantier lives in the repository whose code it changes. When a study concludes that the code

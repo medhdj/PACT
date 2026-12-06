@@ -66,7 +66,7 @@ From weakest to strongest evidence:
 ## `pact metrics`
 
 ```bash
-pact metrics --project . --chantier login-compose            # a chantier, by worktree and role
+pact metrics --project . --chantier checkout-redesign         # a chantier, by worktree and role
 pact metrics --project . --by chantier                        # every chantier of a repository
 pact metrics --session current --by role                      # this session and its sub-agents
 pact metrics --worktree ../my-app-pr-123 --by role            # a review done over several sessions

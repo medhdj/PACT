@@ -47,15 +47,15 @@ worker may be any agent, configured or not:
 
 ```
 PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/dev.md and follow them.
-Report file: .pact/chantiers/login-migration/reports/T3-dev.md
+Report file: .pact/chantiers/checkout-redesign/reports/T3-dev.md
 
-Task T3 — Move token storage to the new auth module
-- Target: feature-login/src/main/.../TokenStore.kt, core-auth/…
-- Change: TokenStore delegates to core-auth's SecureStore; old prefs keys migrated once.
-- Constraints: no change to the public LoginRepository API; do not touch gradle/libs.versions.toml.
-- Ownership: feature-login/**, core-auth/src/**/token/**
-- Acceptance: ./gradlew :feature-login:testDebugUnitTest :core-auth:testDebugUnitTest green;
-  new test TokenMigrationTest proves old keys are migrated and removed.
+Task T3 — Move cart totals to the new pricing module
+- Target: feature-checkout/src/main/.../CartTotals.kt, core-pricing/…
+- Change: CartTotals delegates to core-pricing's PriceCalculator; rounding rules kept identical.
+- Constraints: no change to the public CheckoutRepository API; do not touch gradle/libs.versions.toml.
+- Ownership: feature-checkout/**, core-pricing/src/**/totals/**
+- Acceptance: ./gradlew :feature-checkout:testDebugUnitTest :core-pricing:testDebugUnitTest green;
+  new test CartTotalsParityTest proves old and new totals match on the same carts.
 ```
 
 Workers write their full report (files changed, commands run with output, deviations, open points)
