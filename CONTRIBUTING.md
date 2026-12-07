@@ -40,6 +40,8 @@ branches off `main`, merged through a pull request.
 4. Pull requests are **squash-merged**: the pull request title becomes the commit message on `main`
    and the changelog entry.
 
+An automated reviewer comments on pull requests; its findings are advice, and the maintainer decides.
+
 ### Pull request titles
 
 Titles follow [Conventional Commits](https://www.conventionalcommits.org/) and are checked by CI:

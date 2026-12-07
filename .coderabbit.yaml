@@ -1,0 +1,46 @@
+# CodeRabbit configuration. Schema: https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  # Balanced feedback; the project asks for findings with failure scenarios, no nits.
+  profile: chill
+  # Comments only: no "request changes" and no auto-approval, the maintainer decides.
+  auto_approvals:
+    enabled: false
+  # The PR description becomes the squash commit message: no generated summary.
+  high_level_summary: false
+  # Noise the project does not want.
+  poem: false
+  sequence_diagrams: false
+  # Review pull requests to the default branch (main), skip drafts and release-please PRs.
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - "chore(main): release"
+  # Short, generic guidance for the risk zones.
+  path_instructions:
+    # The guard: it enforces the never-push and never-merge rules.
+    - path: "bin/pact-claude"
+      instructions: >-
+        This is the guard. Flag anything that lets a push, a merge, a secret-file read or an
+        unapproved shared-tool write through, and any slow regex on shell input.
+    # Same guard rules, Codex side.
+    - path: "bin/pact-codex"
+      instructions: >-
+        Loads the guard from pact-claude. Flag anything that lets a push, a merge, a secret-file
+        read or an unapproved shared-tool write through, and any slow regex on shell input.
+    # The CLI writes the user's agent configuration.
+    - path: "bin/pact"
+      instructions: >-
+        Install, uninstall and permissions write the user's agent configuration. Flag anything
+        that overwrites, loses or leaves behind user settings.
+    # CI is a risk zone.
+    - path: ".github/workflows/**"
+      instructions: >-
+        Flag pull_request_target combined with PR code, any use of secrets, and actions not
+        pinned to a commit SHA.
+    # CORE.md is loaded in every session of every agent.
+    - path: "CORE.md"
+      instructions: >-
+        Loaded in every session, so every line costs. Reject any change that restates an
+        existing rule.
