@@ -17,7 +17,7 @@ Agents plan and prove. Fresh agents check. You decide. Every step leaves a trace
 
 </div>
 
-<!-- Demo GIF: a /pact-bugfix run, from the request to the human gate. -->
+https://github.com/user-attachments/assets/f023cc4e-93f8-41ff-9f49-0dec340cadf4
 
 ---
 
