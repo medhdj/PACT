@@ -10,8 +10,8 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, 
 3. **Reproduce first:** write a test that fails because of the bug; show it failing. Write
    `.pact/tickets/<ticket>/SPEC.md`: the bug, root cause, reproduction test, acceptance (the test
    passes, the relevant suite is green), base branch and worktree path, and the sources you read
-   (each ticket source, or not found; files, branches, commits, without conclusions) so the
-   verifiers do not search for them again.
+   (each ticket source, or not found; files, branches, commits, without conclusions) and the
+   `knowledge/` entries that concern the files touched, so the verifiers do not search for them again.
 4. Fix with the smallest diff; show the test passing and the PROFILE's relevant suite green.
    Keep command output short: once you know where to look, read the lines you need rather than
    whole files; keep build and test output to the result line and the failures.

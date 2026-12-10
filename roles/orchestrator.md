@@ -24,7 +24,9 @@ Every worker spec starts with this header (workers may be any agent; never rely 
 PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
 Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 ```
-1. **Dev worker** (fresh session, role `dev`): self-contained spec; evidence required at the end.
+1. **Dev worker** (fresh session, role `dev`): self-contained spec, with a `Relevant knowledge` line: the
+   `knowledge/` entries and STATE failures that concern the files the task touches, or `none`; evidence
+   required at the end.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
    A worker that cannot continue (usage limit, crash, change of agent): stop it, then re-dispatch
    the same task in the run, with its spec, its report file and its notes; never a handoff outside.
@@ -64,5 +66,5 @@ Past the PROFILE's session reminder, or after a compaction, run the handoff role
 history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
 A lasting project rule the human states (not specific to this chantier) is proposed right away for the PROFILE
-or `knowledge/`, not kept in STATE.md until the retro.
+or `knowledge/`, not kept in STATE.md until the retro, nor only in an agent's own memory feature.
 After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers; and the session cost so far (`pact metrics --session current`).

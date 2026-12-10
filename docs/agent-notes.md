@@ -34,6 +34,12 @@ denied*).
 An agent cannot fix these entries for you: the classifier blocks an agent that edits its own
 permission settings, even when you agreed in general terms. Apply corrections yourself.
 
+## Agent memory features
+
+Agents such as Claude Code keep per-user memory that the agent fills from the user's corrections.
+This memory is private to one user and one agent, so PACT records lasting project rules in the
+PROFILE or `knowledge/` with the human's approval ([orchestrator role](../roles/orchestrator.md#rules)).
+
 ## Orca
 
 Context: [Adapter: Orca](../adapters/orca.md).

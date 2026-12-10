@@ -20,7 +20,8 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under revie
    - Ownership: what you may edit;
    - Acceptance: exact commands or observable evidence (tests to add, proof commands, manual check);
    - Sources: each ticket source read, or not found, then the files, branches and commits you
-     read, without conclusions, so the verifiers do not search for them again.
+     read, and the `knowledge/` entries that concern the files touched, without conclusions, so the
+     verifiers do not search for them again.
    List open questions; ask, don't guess.
 4. Implement with the smallest diff that meets the acceptance criteria. Stay inside Ownership. Add
    tests for the new behavior (write them first when practical).
