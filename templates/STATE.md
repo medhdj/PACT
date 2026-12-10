@@ -1,5 +1,8 @@
 # Chantier state: <chantier>
 
+> Read at every boot: keep it to one screen of current truth. Dated session notes go to `LOG.md` in
+> this folder (appended, not read at boot); decisions, failures and open questions stay here.
+
 Last updated: <YYYY-MM-DD HH:MM> by <role/session>
 Status: <study | planning | in progress | closing | closed>
 

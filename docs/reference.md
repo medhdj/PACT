@@ -25,7 +25,7 @@
 ├── PROFILE.md
 ├── knowledge/
 ├── chantiers/<chantier>/
-│   ├── STATE.md  TASKS.md  HANDOFF.md  STUDY.md  RETRO.md
+│   ├── STATE.md  LOG.md  TASKS.md  HANDOFF.md  STUDY.md  RETRO.md
 │   └── reports/<task>-<role>.md          dev, conformity, reviewer
 ├── tickets/<ticket>/                     feature and bugfix
 │   └── SPEC.md  conformity.md  review.md
@@ -44,6 +44,7 @@
 | `PROFILE.md` | Human (agent drafts) | Every agent on the project | Stack, proof commands, module map, hot files, risk zones, conventions, git rules |
 | `knowledge/*.md` | Human approves; orchestrators (during work), lead and retros propose | Agents as needed | Durable decisions, pitfalls, review rules |
 | `STATE.md` | Orchestrator / handoff | Orchestrator, lead, human | Current truth of a chantier |
+| `LOG.md` | Orchestrator / handoff | Human, when needed | Dated session notes, appended, not read at boot |
 | `TASKS.md` | Orchestrator | Orchestrator, human | Task specs, dependencies, waves, status |
 | `HANDOFF.md` | Study / handoff | Executor of the chantier | Everything needed to execute without the study conversation |
 | `RETRO.md` | Orchestrator | Human, lead | Metrics and candidate knowledge at the end of a chantier |
