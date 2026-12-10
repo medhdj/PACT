@@ -58,6 +58,24 @@ Agents always resolve `.pact/` through the main checkout, so every worktree shar
 Whether `.pact/` is committed is the project's decision, recorded in its PROFILE; PACT never changes
 a project's git configuration.
 
+### Work artifacts
+What an agent creates for a task is removed by its owner when its moment comes, without asking:
+
+| Artifact | Removed when | By |
+|---|---|---|
+| Dev worktree and branch | the change is merged (review fixes may come until then) | the orchestrator; in feature and bugfix, the human who created it |
+| External review worktree and its local refs | the review summary is written | the reviewer (a re-review starts again from the current head) |
+| Worker and verifier sessions | the task is committed | the orchestrator, through the adapter |
+| Temporary files, and a worktree a study needed | before the agent reports | the agent that created them |
+
+Before removing: it is yours (your STATE, spec or report names it); nothing is lost (no modified or untracked file,
+and every commit exists elsewhere: for a merged change, the forge shows it merged and the local head equals the
+merged head, since a squash merge breaks ancestry checks); nothing is forced past a failed check. Record the removal
+in STATE. A failed check or an unclear owner: leave it and say so in the report. A PROFILE that says `Cleanup: ask`
+gets one question listing the batch instead. Remote branches and what an orchestration tool owns are not the
+agent's to remove. With git: `git worktree remove <path>` (refuses a dirty tree), then `git branch -D <branch>` once
+the head check passed, `git update-ref -d refs/remotes/origin/pr/<n>`, `git branch -dr origin/<branch>`.
+
 ## 4. Work types and flows
 
 | Work | Shape | Roles |

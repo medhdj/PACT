@@ -11,5 +11,5 @@ the human must paste or run.
 | Questions | The worker asks the human directly; the human relays to you what matters. If unreachable, the worker writes the question in its report file and stops. |
 | Human gate | Stop and ask. |
 | Observe | Ask the human which sessions are still running; check the report files and `git worktree list`. |
-| Cleanup | Tell the human which sessions can be closed and which worktrees can be removed after merge. |
+| Cleanup | Tell the human which sessions can be closed. Worktrees and branches: MANIFEST §3 *Work artifacts*. |
 | Identity | Nothing beyond `STATE.md` and the report files. |

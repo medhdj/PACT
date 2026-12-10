@@ -40,9 +40,6 @@ on a local branch named `pr-<n>` (or `patch-<name>`):
 Trusted source (as recorded in `INTENT.md`): then run the PROFILE's *New worktree setup*.
 Untrusted source: create the worktree without setup (with an orchestration tool: its setup
 skipped), build and run nothing, and ask the human before any local execution, setup included.
-Remove the worktree, the `pr-<n>` branch and the `origin/pr/<n>` ref when done, and say so in the
-summary. Keep
-`.pact/reviews/<name>/`: a re-review reads it to look only at new changes and not repeat findings.
 
 ## 4. Verify, then report locally
 Follow `~/pact/roles/verification.md`: you write `review.md` yourself (you are the reviewer, so you
@@ -56,6 +53,12 @@ Then write `.pact/reviews/<name>/SUMMARY.md`:
 - a recommendation: approve / comment / request changes;
 - the cost: output of `~/pact/bin/pact metrics --session current --by role`, without comment (if the review
   spanned several sessions: `~/pact/bin/pact metrics --worktree <review worktree> --by role`).
+
+Then remove the worktree, the `pr-<n>` branch and the `origin/pr/<n>` ref (MANIFEST §3 *Work artifacts*: the local
+head still equals the fetched head; a patch: after `git add -A`, `git diff --cached` equals the applied patch,
+then `git worktree remove --force`), through the orchestration tool if it created the worktree (adapter,
+*Worktrees*), and add a *Cleanup* line to SUMMARY.md. Keep `.pact/reviews/<name>/`: a re-review reads it to
+look only at new changes and not repeat findings.
 
 ## 5. Human gate
 Stop and show the report. Post nothing. Only if the human explicitly asks: publish the approved
