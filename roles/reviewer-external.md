@@ -54,7 +54,7 @@ Then write `.pact/reviews/<name>/SUMMARY.md`:
 - the cost: output of `~/pact/bin/pact metrics --session current --by role`, without comment (if the review
   spanned several sessions: `~/pact/bin/pact metrics --worktree <review worktree> --by role`).
 
-Then remove the worktree, the `pr-<n>` branch and the `origin/pr/<n>` ref (MANIFEST §3 *Work artifacts*: the local
+Then remove the worktree, the `pr-<n>` (or `patch-<name>`) branch and the `origin/pr/<n>` ref (MANIFEST §3 *Work artifacts*: the local
 head still equals the fetched head; a patch: after `git add -A`, `git diff --cached` equals the applied patch,
 then `git worktree remove --force`), through the orchestration tool if it created the worktree (adapter,
 *Worktrees*), and add a *Cleanup* line to SUMMARY.md. Keep `.pact/reviews/<name>/`: a re-review reads it to
