@@ -262,6 +262,28 @@ cmd_permissions() {
   "$PACT_HOME/bin/pact-claude" project-settings "$@"
 }
 
+# "Size:" warning when a file read at every boot is over its limit: <path> <bytes> <limit in KB>.
+size_warn() {
+  awk -v p="$1" -v b="$2" -v l="$3" \
+    'BEGIN { if (b > l * 1024) printf "Size: %s %.1f KB (over %d KB, read at every boot)\n", p, b / 1024, l }'
+}
+
+# Files read at every boot: the PROFILE, open chantiers' STATE.md and TASKS.md, knowledge/ (paths relative to $1).
+doctor_sizes() {
+  local dir="$1" c f
+  size_warn PROFILE.md "$(wc -c < "$dir/PROFILE.md")" 6
+  for c in "$dir"/chantiers/*/; do
+    [ -f "${c}STATE.md" ] || continue
+    grep -qi '^Status: closed' "${c}STATE.md" && continue
+    for f in STATE.md TASKS.md; do
+      [ -f "$c$f" ] && size_warn "chantiers/$(basename "$c")/$f" "$(wc -c < "$c$f")" 8
+    done
+  done
+  [ -d "$dir/knowledge" ] \
+    && size_warn knowledge/ "$(find "$dir/knowledge" -type f ! -name '.*' -exec cat {} + | wc -c)" 16
+  return 0
+}
+
 cmd_doctor() {
   echo "PACT_HOME: $PACT_HOME"
   [ -f "$HOME/.claude/CLAUDE.md" ] && grep -qF "$IMPORT_LINE" "$HOME/.claude/CLAUDE.md" \
@@ -286,7 +308,7 @@ cmd_doctor() {
   fi
   if git rev-parse --git-dir >/dev/null 2>&1; then
     local dir; dir="$(project_pact_dir)"
-    if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"
+    if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"; doctor_sizes "$dir"
     else echo "Project PACT folder: none (run: pact init)"; fi
   fi
   # Non-zero when the project's PROFILE guard config is invalid.
