@@ -54,6 +54,7 @@ Task T3 — Move cart totals to the new pricing module
 - Change: CartTotals delegates to core-pricing's PriceCalculator; rounding rules kept identical.
 - Constraints: no change to the public CheckoutRepository API; do not touch gradle/libs.versions.toml.
 - Ownership: feature-checkout/**, core-pricing/src/**/totals/**
+- Relevant knowledge: none
 - Acceptance: ./gradlew :feature-checkout:testDebugUnitTest :core-pricing:testDebugUnitTest green;
   new test CartTotalsParityTest proves old and new totals match on the same carts.
 ```
