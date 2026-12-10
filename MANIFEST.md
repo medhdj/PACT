@@ -117,8 +117,8 @@ not summaries, and their verdicts reach the human verbatim.
 **Plans.** Every task in a plan states: Target, Change, Constraints (do-not-touch), Ownership,
 Observable acceptance (exact commands). Real dependencies only.
 
-**Parallelism.** Start with waves of 1–2 workers, within the PROFILE's limit. Tasks touching the PROFILE's
-hot files are serialized. Shared resources (ports, local DB, emulator, build daemons) are planned.
+**Parallelism.** Start with waves of 1–2 workers, within the PROFILE's limit. The PROFILE's hot files are
+respected. Shared resources (ports, local DB, emulator, build daemons) are planned.
 
 **Convergence.** Max 3 rounds on the merged fix list before escalating to the human. After the first review,
 re-review only the new diff. Fix the *class* of a problem, not one instance. Never repeat a finding.

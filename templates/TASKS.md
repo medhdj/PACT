@@ -1,6 +1,6 @@
 # Tasks: <chantier>
 
-| ID | Title | Depends on | Hot files? | Wave | Status |
+| ID | Title | Depends on | Hot files | Wave | Status |
 |---|---|---|---|---|---|
 
 ## T1 — <title>

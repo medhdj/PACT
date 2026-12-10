@@ -67,7 +67,6 @@ Rules the orchestrator follows:
 
 - It **never edits code**; fixes always go back to a dev worker.
 - First wave: 1–2 workers. Then up to the PROFILE's limit.
-- Tasks touching hot files run one after another.
 - After 3 unsuccessful dev ↔ check rounds on a task, it escalates to you.
 - It updates `STATE.md` after every settled task, so it can be replaced at any time.
 
