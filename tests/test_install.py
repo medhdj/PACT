@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from test_guard import CLAUDE, ROOT, pc
+from test_guard import CLAUDE, FILLED_PROFILE, REWORDED_PROFILE, ROOT, GuardRepo, pc
 
 PACT = os.path.join(ROOT, "bin", "pact")
 USER_RULE = pc.USER_DENY[0]  # a deny rule the user may have had before PACT, identical to one of PACT's
@@ -255,6 +255,51 @@ class InstallRoundTrip(unittest.TestCase):
         r = subprocess.run([PACT, "uninstall", "--force"], env=self.env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=30)
         self.assertNotEqual(r.returncode, 0)
+
+
+class DoctorSizes(GuardRepo):
+    """`pact doctor` warns about files read at every boot that grew past one screen; the exit code never changes."""
+
+    def doctor(self):
+        r = subprocess.run(["bash", PACT, "doctor"], env=self.env, cwd=self.repo, capture_output=True, text=True,
+                           timeout=60)
+        return r.returncode, [line for line in r.stdout.splitlines() if line.startswith("Size:")]
+
+    def sized(self, rel, size, head=""):
+        self.write(rel, head + "x" * (size - len(head)))
+
+    def assertSizes(self, expected, profile_size=None):
+        """The given warnings, and the exit code of a valid (0) or invalid (1) guard block alone."""
+        for profile, code in ((FILLED_PROFILE, 0), (REWORDED_PROFILE, 1)):
+            self.sized(".pact/PROFILE.md", profile_size or len(profile), profile)
+            self.assertEqual(self.doctor(), (code, expected))
+
+    def test_within_limits_prints_nothing(self):
+        self.sized(".pact/chantiers/c/STATE.md", 7 * 1024, "Status: in progress\n")
+        self.sized(".pact/chantiers/c/TASKS.md", 8 * 1024)
+        self.sized(".pact/knowledge/a.md", 16 * 1024)
+        self.assertSizes([])
+
+    def test_hidden_knowledge_files_ignored(self):
+        self.sized(".pact/knowledge/a.md", 15 * 1024)
+        self.sized(".pact/knowledge/.DS_Store", 2 * 1024)
+        self.sized(".pact/knowledge/sub/.a.md.swp", 2 * 1024)
+        self.assertSizes([])
+
+    def test_open_state_over_limit_warns_once(self):
+        self.sized(".pact/chantiers/c/STATE.md", 9 * 1024, "# State\nStatus: in progress\n")
+        self.assertSizes(["Size: chantiers/c/STATE.md 9.0 KB (over 8 KB, read at every boot)"])
+
+    def test_closed_chantier_ignored(self):
+        self.sized(".pact/chantiers/c/STATE.md", 9 * 1024, "# State\nstatus: Closed (2026-12-01)\n")
+        self.sized(".pact/chantiers/c/TASKS.md", 9 * 1024)
+        self.assertSizes([])
+
+    def test_profile_and_knowledge_over_limit_warn(self):
+        self.sized(".pact/knowledge/a.md", 10 * 1024)
+        self.sized(".pact/knowledge/sub/b.md", 7 * 1024)
+        self.assertSizes(["Size: PROFILE.md 6.5 KB (over 6 KB, read at every boot)",
+                          "Size: knowledge/ 17.0 KB (over 16 KB, read at every boot)"], profile_size=6656)
 
 
 if __name__ == "__main__":
