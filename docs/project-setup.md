@@ -72,7 +72,7 @@ Example of filled sections (Android project):
 | Lint | ./gradlew lintDebug detekt |
 | Instrumented (one at a time) | ./gradlew :app:connectedDebugAndroidTest |
 
-## Hot files (never edited by two tasks in parallel)
+## Hot files (each edited by one task at a time)
 - gradle/libs.versions.toml, settings.gradle.kts, build.gradle.kts (root)
 - app/src/main/AndroidManifest.xml
 - app/src/main/res/navigation/*.xml

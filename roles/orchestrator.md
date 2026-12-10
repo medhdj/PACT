@@ -14,7 +14,7 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 ## B. Plan (human approves before anything runs)
 - Tasks in `TASKS.md`, each with: Target / Change / Constraints / Ownership / Observable acceptance
   (exact proof commands from the PROFILE).
-- Real dependencies only. Tasks touching the PROFILE's hot files run sequentially.
+- Real dependencies only; respect the PROFILE's hot files.
 - Waves: first wave 1–2 workers, then up to the PROFILE's limit.
 - **STOP** until the human approves.
 

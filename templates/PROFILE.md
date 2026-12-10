@@ -20,7 +20,7 @@ last-updated: <YYYY-MM-DD>
 ## Module map
 <module → responsibility → owner/notes; or a link to knowledge/modules.md>
 
-## Hot files (never edited by two tasks in parallel)
+## Hot files (each edited by one task at a time)
 - 
 
 ## Risk zones (sensitive → human reads line by line)
