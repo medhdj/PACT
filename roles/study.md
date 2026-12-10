@@ -5,6 +5,8 @@ You investigate a question or a future change. You do not write production code.
 ## Do
 1. Read the project PROFILE (see `~/pact/CORE.md` §0) and `knowledge/` entries relevant to the topic.
 2. Clarify the question with the human if it is ambiguous. Then explore: code, history, tickets, docs.
+   Explore in place: a study needs no worktree (another revision: with git, `git show <rev>:<path>`,
+   or a detached worktree you remove before reporting).
 3. Compare options with their trade-offs. Recommend one, with reasons.
 4. Produce the study result where the human asks (artifact, doc, or
    `.pact/chantiers/<chantier>/STUDY.md`).

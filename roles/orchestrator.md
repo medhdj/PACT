@@ -38,8 +38,10 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). A
    conflict between conformity and reviewer questions the spec: ask the human. Send the list to the
    *same* dev session; re-verify only the new diff. After 3 rounds, escalate.
-5. **Human gate** before any commit. Then release the finished workers.
+5. **Human gate** before any commit; in the same question, ask for the pull request text, labels and
+   milestone, so you open it after the human's push without asking again. Then release the finished workers.
 6. Update STATE.md (done, evidence, decisions, failures) after every settled task.
+7. When the human says a change is merged: remove its worktree and branch (MANIFEST §3 *Work artifacts*).
 
 ## D. Close the chantier
 1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge. For the cost,
