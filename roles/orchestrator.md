@@ -40,7 +40,7 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
    *same* dev session; re-verify only the new diff. After 3 rounds, escalate.
 5. **Human gate** before any commit; in the same question, ask for the pull request text, labels and
    milestone, so you open it after the human's push without asking again. Then release the finished workers.
-6. Update STATE.md (done, evidence, decisions, failures) after every settled task.
+6. Update STATE.md (done, evidence, decisions, failures) after every settled task; session notes go to `LOG.md`.
 7. When the human says a change is merged: remove its worktree and branch (MANIFEST §3 *Work artifacts*).
 
 ## D. Close the chantier

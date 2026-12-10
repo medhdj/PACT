@@ -11,7 +11,7 @@ Your memory is incomplete: verify against sources, never invent.
 2. Write or update, in `.pact/chantiers/<chantier>/`:
    - `STATE.md` from `~/pact/templates/STATE.md` (sources, goal, scope, decisions + rejected options
      with WHY, done/in progress/remaining with commit hashes, proof commands verified by running them,
-     risks, failures, open questions, "Last updated").
+     risks, failures, open questions, "Last updated"). Move dated session notes to `LOG.md`.
    - An **Unwritten knowledge** section: what exists only in this conversation (human preferences,
      constraints, rejections), each item marked verified / unverified. Lasting project rules are proposed for the PROFILE or
      `knowledge/`, not kept only in STATE.md.
