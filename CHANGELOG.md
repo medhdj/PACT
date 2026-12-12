@@ -2,6 +2,13 @@
 
 Changes made before this repository was re-created cite pull request and issue numbers of the former, non-public repository.
 
+## [2.1.0](https://github.com/medhdj/PACT/compare/v2.0.0...v2.1.0) (2026-12-10)
+
+
+### Features
+
+* size warnings in pact doctor ([#39](https://github.com/medhdj/PACT/issues/39)) ([0e35d3e](https://github.com/medhdj/PACT/commit/0e35d3e903328ca8665a58c94c4a35ce78b313ac))
+
 ## [2.0.0](https://github.com/medhdj/PACT/compare/v1.0.0...v2.0.0) (2026-12-06)
 
 
