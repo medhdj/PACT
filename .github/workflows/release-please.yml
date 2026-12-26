@@ -16,3 +16,27 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # Release Please cannot set a milestone: give its pull request the open milestone of its version.
+      - name: Set the milestone of the release pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          warn() { echo "::warning::$1"; exit 0; }
+          repo=$GITHUB_REPOSITORY
+          pr=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '[.[] | select((.head.ref | startswith("release-please--"))
+            and .head.repo.full_name == env.GITHUB_REPOSITORY)][0] // empty | [.number, (.milestone.number // 0), .title] | @tsv') \
+            || warn "gh api repos/$repo/pulls failed"
+          [ -n "$pr" ] || { echo "No open release pull request."; exit 0; }
+          IFS=$'\t' read -r number current title <<< "$pr"
+          re='^chore\(main\): release ([0-9]+\.[0-9]+\.[0-9]+)$'
+          [[ $title =~ $re ]] || warn "#$number: no version in its title"
+          export WANTED="v${BASH_REMATCH[1]}"
+          milestone=$(gh api "repos/$repo/milestones?state=open&per_page=100" \
+            --jq '[.[] | select(.title == env.WANTED or (.title | startswith(env.WANTED + " ")))][0].number // empty') \
+            || warn "gh api repos/$repo/milestones failed"
+          [ -n "$milestone" ] || warn "#$number: no open milestone named $WANTED"
+          [ "$milestone" != "$current" ] || { echo "#$number already has milestone $WANTED."; exit 0; }
+          gh api -X PATCH "repos/$repo/issues/$number" -F milestone="$milestone" --silent \
+            || warn "gh api -X PATCH repos/$repo/issues/$number failed"
+          echo "#$number: milestone set to $WANTED."
