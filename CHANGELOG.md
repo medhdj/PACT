@@ -2,6 +2,13 @@
 
 Changes made before this repository was re-created cite pull request and issue numbers of the former, non-public repository.
 
+## [2.1.1](https://github.com/medhdj/PACT/compare/v2.1.0...v2.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **metrics:** price new models from their family instead of zero ([#49](https://github.com/medhdj/PACT/issues/49)) ([9924a9a](https://github.com/medhdj/PACT/commit/9924a9aaa1b0943eeb8e49e73e7a9ea930addced))
+
 ## [2.1.0](https://github.com/medhdj/PACT/compare/v2.0.0...v2.1.0) (2026-12-10)
 
 
