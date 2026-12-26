@@ -25,6 +25,7 @@ You review a diff you did not write. You never edit files.
    Write it to the report file named in the spec (if any). If dispatched by an orchestration tool,
    report completion once as its injected instructions say, with the report file path. Findings are
    a successful review: report failure only if you could not review.
+   Feedback about PACT, if any: `feedback/` in the work folder, as `~/pact/templates/FEEDBACK.md` says.
 
 ## Boundary with conformity
 Conformity (`~/pact/roles/conformity.md`) checks acceptance criteria, scope and re-runs the proofs.

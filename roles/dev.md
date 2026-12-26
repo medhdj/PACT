@@ -17,6 +17,7 @@ Acceptance).
    If dispatched by an orchestration tool, its injected instructions are authoritative for the
    lifecycle: report completion exactly once as they say, with an explicit outcome, the files
    modified and the report file path when the tool supports them.
+   Feedback about PACT, if any: `feedback/<task>-dev.md` in the chantier, as `~/pact/templates/FEEDBACK.md` says.
 
 ## Don't
 - Don't touch files outside Ownership, especially hot files, without approval.

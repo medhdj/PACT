@@ -16,6 +16,7 @@ You investigate a question or a future change. You do not write production code.
    with it: propose to create that project (`git init`, `pact init`, its PROFILE), copy the chantier
    folder there, and leave a `STATE.md` pointer in the old one. Sources that stay in the first project
    are cited by absolute path, read-only. A chantier is driven from the repository its code lives in.
+7. Feedback about PACT, if any: `feedback/` in the chantier, as `~/pact/templates/FEEDBACK.md` says.
 
 ## Don't
 - Don't code, don't commit.
