@@ -149,6 +149,14 @@ Enforcement has limits, and PACT lists them instead of hiding them:
 [What PACT promises](docs/promises.md) says how each promise is kept and where it is weaker.
 Enforcing the rules for another agent is tooling work; the method itself does not change.
 
+## The default guard, in numbers
+
+With Claude Code and Codex, the guard refuses **29** push, merge and release commands of git and four
+forge CLIs, checks **8** commit commands against your PROFILE or hands them to you, and refuses reads of
+**17** secret file patterns. With Claude Code, it also refuses **5** GitHub MCP tools (file pushes,
+merge, branch update) and asks before MCP tools that write to a shared tool (**237** name rules).
+Counted from the code, with what is not covered: [What the default guard covers](docs/promises.md#what-the-default-guard-covers).
+
 ## Measured, not assumed
 
 PACT reads cost from the agents' logs (`pact metrics`), so changes to the method are measured
