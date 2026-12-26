@@ -51,6 +51,11 @@ Report file: <main checkout>/.pact/chantiers/<chantier>/reports/<task>-<role>.md
 1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge. For the cost,
    run `~/pact/bin/pact metrics --project . --chantier <chantier> --by worktree,role` and paste its output
    without comment; map each worktree to its task (see `~/pact/docs/metrics.md`).
+   Your own feedback about PACT: `feedback/orchestrator.md` (`~/pact/templates/FEEDBACK.md`). Before
+   collecting `feedback/` into *Method feedback*, check each line in the log of the session that wrote it:
+   each message or quote is in an earlier tool result, not one showing this file (`<…>` matches anything, a
+   mask alone nothing), or still in its file; `Repeated`: ≥ <n> times; a path said missing is or was. Not
+   found: left out, counted ("n lines not found"). No log: kept, marked `unverified`.
 2. Propose the knowledge entries; add to `.pact/knowledge/` only what the human approves.
 3. Final report, then this orchestrator is retired.
 

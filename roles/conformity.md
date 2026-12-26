@@ -41,6 +41,7 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
    `## Round <n>`; earlier rounds stay untouched.
    If dispatched by an orchestration tool, report completion as its injected instructions say.
    A `not conform` verdict is a successful check: report failure only if you could not check.
+   Feedback about PACT, if any: `feedback/` in the work folder, as `~/pact/templates/FEEDBACK.md` says.
 
 ## Boundary with the reviewer
 | Topic | Conformity | Reviewer |

@@ -36,6 +36,8 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under revie
    for the human gate.
 8. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
    to `REPORT.md` (`~/pact/docs/metrics.md`).
+9. Feedback about PACT, if any: `feedback/feature.md`, as `~/pact/templates/FEEDBACK.md` says; list the
+   verifiers' and yours in the final message.
 
 ## After the pull request: review comments
 Reviewers commented on the pull request (or merge request, patch), maybe after the first session

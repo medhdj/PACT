@@ -22,6 +22,8 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, 
    untouched. Pull request text in `drafts/`. Wait for the human gate.
 7. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
    to `REPORT.md` (`~/pact/docs/metrics.md`).
+8. Feedback about PACT, if any: `feedback/bugfix.md`, as `~/pact/templates/FEEDBACK.md` says; list the
+   verifiers' and yours in the final message.
 
 ## Fixing review findings on someone else's change
 The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of a ticket. Then:

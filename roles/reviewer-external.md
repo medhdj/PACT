@@ -61,6 +61,6 @@ then `git worktree remove --force`), through the orchestration tool if it create
 look only at new changes and not repeat findings.
 
 ## 5. Human gate
-Stop and show the report. Post nothing. Only if the human explicitly asks: publish the approved
-comments as a **pending** (draft) review on the PR; the human submits it. Never approve, request
-changes, merge or close on GitHub yourself.
+Stop and show the report, listing the `feedback/` files about PACT, if any. Post nothing. Only if
+the human explicitly asks: publish the approved comments as a **pending** (draft) review on the PR;
+the human submits it. Never approve, request changes, merge or close on GitHub yourself.

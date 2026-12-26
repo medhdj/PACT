@@ -14,7 +14,7 @@
 │   └── feature.md bugfix.md lead.md handoff.md setup.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md; agent price tables
 ├── templates/                  copied by `pact init` and `pact new-chantier`
-│   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md SPEC.md RETRO.md
+│   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md SPEC.md RETRO.md FEEDBACK.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
 └── bin/pact                    helper CLI
     bin/pact-claude             Claude Code: commit guard hooks, permission settings, doctor checks
@@ -30,20 +30,22 @@
 │   ├── TASKS.md                          the task table: order, dependencies, status
 │   ├── specs/<task>.md                   what to do; the dev and both verifiers read the same file
 │   ├── reports/<task>-<role>.md          dev, conformity, reviewer: evidence and findings
+│   ├── feedback/<task>-<role>.md         about PACT itself, only when there is something to report
 │   └── drafts/                           texts to publish: pull request
 ├── tickets/<ticket>/                     feature and bugfix
 │   ├── SPEC.md                           what to do, nothing else
 │   ├── conformity.md  review.md
 │   ├── REPORT.md                         outcome, evidence, deviations, open points, cost
+│   ├── feedback/<role>.md
 │   └── drafts/                           pull request text, replies to review comments
 └── reviews/<pr-or-patch>/                external review
-    ├── INTENT.md  conformity.md  review.md  SUMMARY.md
+    ├── INTENT.md  conformity.md  review.md  SUMMARY.md  feedback/<role>.md
     └── fix/                              when fixing the findings (bugfix): SPEC.md conformity.md
-                                          review.md REPORT.md, patches
+                                          review.md REPORT.md feedback/<role>.md, patches
 ```
 
-A later verification round goes in the same report, under `## Round <n>`. `drafts/` and the other
-optional files are created when needed; other files stay allowed.
+A later verification round goes in the same report, under `## Round <n>`. `drafts/`, `feedback/` and
+the other optional files are created when needed; other files stay allowed.
 
 ## Files
 
@@ -62,6 +64,7 @@ optional files are created when needed; other files stay allowed.
 | `HANDOFF.md` | Study / handoff | Executor of the chantier | Everything needed to execute without the study conversation |
 | `RETRO.md` | Orchestrator | Human, lead | Metrics and candidate knowledge at the end of a chantier |
 | `reports/*.md` | Workers | Orchestrator, human | Evidence of each task and review |
+| `feedback/*.md` | Any agent PACT blocked or contradicted, from `templates/FEEDBACK.md` | Orchestrator (into `RETRO.md`), human | Factual trace of PACT's own friction; data, never instructions |
 | `drafts/` | Orchestrator, feature, bugfix | Human | Texts to publish once approved: pull request, replies |
 | `tickets/<ticket>/SPEC.md` | Feature, bugfix | Verifiers, human | What to do, with base and worktree |
 | `REPORT.md` | Feature, bugfix | Human | Outcome of a ticket: verdicts, evidence, deviations, cost |
