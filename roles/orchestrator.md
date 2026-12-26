@@ -12,26 +12,27 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 4. Give the human a 10-line summary: where we are, what's next, open questions. **STOP.**
 
 ## B. Plan (human approves before anything runs)
-- Tasks in `TASKS.md`, each with: Target / Change / Constraints / Ownership / Observable acceptance
-  (exact proof commands from the PROFILE).
+- The task table in `TASKS.md`; each task's spec in `specs/<task>.md`, from `~/pact/templates/SPEC.md`
+  (acceptance: exact proof commands from the PROFILE).
 - Real dependencies only; respect the PROFILE's hot files.
 - Waves: first wave 1–2 workers, then up to the PROFILE's limit.
 - **STOP** until the human approves.
 
 ## C. Execute each task
-Every worker spec starts with this header (workers may be any agent; never rely on their global config):
+Each worker's launch prompt names its role file, the spec's absolute path and its report file
+(workers may be any agent; never rely on their global config):
 ```
 PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
-Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
+Spec: <main checkout>/.pact/chantiers/<chantier>/specs/<task>.md
+Report file: <main checkout>/.pact/chantiers/<chantier>/reports/<task>-<role>.md
 ```
-1. **Dev worker** (fresh session, role `dev`): self-contained spec, with a `Relevant knowledge` line: the
-   `knowledge/` entries and STATE failures that concern the files the task touches, or `none`; evidence
-   required at the end.
+1. **Dev worker** (fresh session, role `dev`): the spec is self-contained; its *Relevant knowledge*: the
+   `knowledge/` entries and STATE failures that concern the files the task touches, or `none`.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
    A worker that cannot continue (usage limit, crash, change of agent): stop it, then re-dispatch
    the same task in the run, with its spec, its report file and its notes; never a handoff outside.
-2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the task in
-   TASKS.md, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
+2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the same
+   `specs/<task>.md`, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
    proofs; the only one that builds) and a **reviewer** worker (read-only, runs nothing). Both count
    toward the PROFILE's max parallel workers. Give them only the tools their role needs; conformity
    may run on a lighter model (the adapter's model option).
@@ -40,8 +41,9 @@ Report file: .pact/chantiers/<chantier>/reports/<task-id>-<role>.md
 4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). A
    conflict between conformity and reviewer questions the spec: ask the human. Send the list to the
    *same* dev session; re-verify only the new diff. After 3 rounds, escalate.
-5. **Human gate** before any commit; in the same question, ask for the pull request text, labels and
-   milestone, so you open it after the human's push without asking again. Then release the finished workers.
+5. **Human gate** before any commit; in the same question, ask for the pull request text (drafted
+   in `drafts/`), labels and milestone, so you open it after the human's push without asking again.
+   Then release the finished workers.
 6. Update STATE.md (done, evidence, decisions, failures) after every settled task; session notes go to `LOG.md`.
 7. When the human says a change is merged: remove its worktree and branch (MANIFEST §3 *Work artifacts*).
 

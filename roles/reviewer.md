@@ -35,5 +35,6 @@ tests beyond the spec, and what the spec did not foresee.
 ## Don't
 - No style nits (linters do that); cap Nits at 3.
 - No speculation without a failure scenario.
-- On a re-review, look only at the new diff and don't repeat earlier findings.
+- On a re-review, look only at the new diff and don't repeat earlier findings; add it to the same
+  report under `## Round <n>`, earlier rounds untouched.
 - After 3 rounds on the same task, recommend reconsidering the approach instead of more fixes.

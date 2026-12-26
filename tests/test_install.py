@@ -302,5 +302,22 @@ class DoctorSizes(GuardRepo):
                           "Size: knowledge/ 17.0 KB (over 16 KB, read at every boot)"], profile_size=6656)
 
 
+class NewChantier(GuardRepo):
+    """`pact init` then `pact new-chantier` creates the chantier folder: STATE.md, specs/, reports/ (issue #46)."""
+
+    def pact(self, *args):
+        r = subprocess.run(["bash", PACT] + list(args), env=self.env, cwd=self.repo, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+
+    def test_creates_state_specs_reports(self):
+        self.pact("init")
+        self.pact("new-chantier", "demo")
+        folder = os.path.join(self.repo, ".pact", "chantiers", "demo")
+        self.assertEqual(sorted(os.listdir(folder)), ["STATE.md", "reports", "specs"])
+        self.assertTrue(os.path.isdir(os.path.join(folder, "specs")))
+        self.assertTrue(os.path.isdir(os.path.join(folder, "reports")))
+
+
 if __name__ == "__main__":
     unittest.main()

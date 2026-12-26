@@ -240,9 +240,9 @@ cmd_new_chantier() {
   [ -f "$pdir/PROFILE.md" ] || die "no $pdir/PROFILE.md; run: pact init"
   local dir="$pdir/chantiers/$chantier"
   [ -e "$dir" ] && die "$dir already exists"
-  mkdir -p "$dir/reports"
+  mkdir -p "$dir/specs" "$dir/reports"
   sed -e "s|<chantier>|$chantier|g" -e "s|<YYYY-MM-DD HH:MM>|$(date '+%F %H:%M')|" "$PACT_HOME/templates/STATE.md" > "$dir/STATE.md"
-  echo "Created $dir/STATE.md"
+  echo "Created $dir/STATE.md, specs/, reports/"
 }
 
 # For agents without a global config: drop an AGENTS.md pointing to CORE in the current worktree.
@@ -335,7 +335,7 @@ usage: pact <command>
   uninstall [--yes]              remove the agent connections; for Claude Code, also puts back
                                  the default permission mode PACT replaced
   init                           create .pact/ in the current repository's main checkout
-  new-chantier <chantier>        create .pact/chantiers/<chantier>/ with STATE.md
+  new-chantier <chantier>        create .pact/chantiers/<chantier>/ with STATE.md, specs/, reports/
   link                           write an AGENTS.md pointing to CORE (for other agents)
   permissions [--yes]            Claude Code project settings: .pact/ writable without prompts,
                                  reads of the PROFILE's secret files denied
