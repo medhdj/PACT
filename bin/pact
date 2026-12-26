@@ -311,6 +311,7 @@ cmd_doctor() {
     if [ -f "$dir/PROFILE.md" ]; then echo "Project PACT folder: $dir"; doctor_sizes "$dir"
     else echo "Project PACT folder: none (run: pact init)"; fi
   fi
+  command -v python3 >/dev/null 2>&1 && { "$PACT_HOME/bin/pact-metrics" --check-prices 2>/dev/null || true; }
   # Non-zero when the project's PROFILE guard config is invalid.
   local rc=0
   if command -v python3 >/dev/null 2>&1; then "$PACT_HOME/bin/pact-claude" doctor "$@" || rc=$?; fi

@@ -1065,14 +1065,14 @@ def session_reminder():
             sys.stderr = stderr
         if not files:
             return
-        age, cost = m.session_usage(files, "codex" if AGENT == "codex" else "claude")
+        age, cost, shown = m.session_usage(files, "codex" if AGENT == "codex" else "claude")
         prof = load_profile(inp.get("cwd") or os.getcwd())
         hours = prof.reminder_hours if prof else REMINDER_HOURS
         limit = prof.reminder_cost if prof else REMINDER_COST
         if age > hours * 3600 or cost > limit:
             handoff = "$pact-handoff" if AGENT == "codex" else "/pact-handoff"
-            print(json.dumps({"systemMessage": "PACT: session %s / $%.2f — run %s and start a fresh session"
-                                               % (fmt_age(age), cost, handoff)}, ensure_ascii=False))
+            print(json.dumps({"systemMessage": "PACT: session %s / %s — run %s and start a fresh session"
+                                               % (fmt_age(age), shown, handoff)}, ensure_ascii=False))
     except (Exception, SystemExit):
         pass
 

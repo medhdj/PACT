@@ -147,10 +147,18 @@ calls name no chantier it takes its parent's, in `--by chantier` rows as well. T
 ### Prices
 
 `adapters/claude-code-prices.json` holds the published per-token prices with their source and the
-date they were read. Prices change: update the file from the source page, or pass `--prices`.
-Models missing from the table are listed as "not priced", with their tokens still counted. The
-table has no Codex model yet: Codex calls show tokens and a cost of 0. Fast mode cache prices are scaled from
-the fast input price (an approximation).
+date they were read. A call is priced by its model's own row (a date suffix such as `-20251001` is
+ignored); else by the newest version of its family in the table (`claude-opus-5-7` → `claude-opus-5-6`,
+versions compared as numbers), shown with `~` and named in a footer, as prices can change between
+versions; else it is `not priced`: tokens counted, never a cost of 0, and a total that leaves such calls
+out says `partial`. `--json` gives `estimated_calls` and `unpriced_calls` when not 0, and `"cost": null`
+for a group with no price. `pact doctor` names the models of recent Claude Code calls (the end of each transcript written in the
+last 7 days) without an exact price. The table has no Codex model yet: Codex calls are not priced. Fast mode cache prices are scaled
+from the fast input price (an approximation).
+
+To update the table: copy every row from the source page (the model id is the page's name in lower case
+with dashes: Claude Opus 5.6 → `claude-opus-5-6`), set `read_on`, and open a pull request. Prices are
+not scraped: the page is not a documented machine-readable source. `--prices FILE` uses another table.
 
 ### Session reminder
 
@@ -166,17 +174,18 @@ PACT: session 8d 8h / $258.96 — run /pact-handoff and start a fresh session
   ```` ```pact ```` block, `reminder_hours: <n>` and `reminder_usd: <n>`.
 - Silent below the limits and on any error; it never blocks the turn. `pact doctor` shows whether it is installed.
 - The session is the one `--session current` resolves (the hook passes its session id), with its
-  sub-agents. Age runs from its first to its last record; cost uses the same reader and price table as
-  `pact metrics`. A resumed session's copied history counts in it (it is in its context).
+  sub-agents. Age runs from its first to its last record; cost uses the same reader and prices as
+  `pact metrics`: `~$` when estimated; calls without a price add nothing, and the line says `partial`, or
+  `not priced` when no call has a price. A resumed session's copied history counts in it (it is in its context).
 - It reads only what was written since its last run: running totals per transcript are cached in
   `$XDG_CACHE_HOME/pact/sessions/` (default `~/.cache/pact/sessions/`; folder 0700, files 0600), keyed by
-  the file, the offset read and the price table, and saved every 8 MB, so a run cut off by the hook
+  the file, the offset read, the price table and the pricing rule, and saved every 8 MB, so a run cut off by the hook
   timeout still progresses. The cache holds totals, never log text: transcript path, offset, first and
-  last times, cost, Claude Code message ids (a streamed response is written several times; the last
+  last times, cost, whether it is estimated and how many calls have a price, Claude Code message ids (a streamed response is written several times; the last
   counts) and the Codex reader's state (session id, model, previous token totals). Once a day, entries
   whose transcript is gone or untouched for 30 days are dropped, with temporary files older than a day. Deleting the folder is safe. The logs
   are only read.
-- Codex: the same hook, with the rollout Codex passes; age only (Codex calls have no price yet), and
+- Codex: the same hook, with the rollout Codex passes; age only (Codex calls are not priced), and
   the session's own rollout, not its sub-agents. Like the guard, it runs once trusted (`/hooks`).
 
 ### Keep the logs

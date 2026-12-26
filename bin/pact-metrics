@@ -356,22 +356,58 @@ def under(path, root):
     return bool(path) and (path == root or path.startswith(root.rstrip("/") + "/"))
 
 
+# A model id is a family and a version: claude-opus-5-6 -> ("claude-opus", (5, 6)); a date suffix is dropped.
+MODEL_RE = re.compile(r"(.+?)((?:-\d{1,4})+)")
+_lookups = {}
+
+
+def model_version(model):
+    """(family, version) of a model id, or (id, None) when it carries no version."""
+    model = re.sub(r"-\d{8}$", "", model)  # dated ids, e.g. claude-haiku-4-5-20251001
+    m = MODEL_RE.fullmatch(model)
+    return (m.group(1), tuple(int(x) for x in m.group(2)[1:].split("-"))) if m else (model, None)
+
+
+def lookup_price(model, prices):
+    """(price row, model id priced, exact) of a model: its own row, else the newest known version of its
+    family (estimated), else (None, None, False)."""
+    key = (id(prices), model)
+    if key not in _lookups:
+        name = re.sub(r"-\d{8}$", "", model)
+        if name in prices:
+            _lookups[key] = (prices[name], name, True)
+        else:
+            family, version = model_version(name)
+            known = [(v, k) for k in prices for f, v in [model_version(k)] if f == family and v is not None]
+            newest = max(known)[1] if version is not None and known else None
+            _lookups[key] = (prices[newest], newest, False) if newest else (None, None, False)
+    return _lookups[key]
+
+
 def price_call(c, prices):
-    model = re.sub(r"-\d{8}$", "", c["model"])  # dated ids, e.g. claude-haiku-4-5-20251001
-    p = prices.get(model)
-    if not p:
-        return None
+    """(cost in USD or None when the model has no price, exact)."""
+    row, _, exact = lookup_price(c["model"], prices)
+    if not row:
+        return None, False
+    p = row
     prompt = c["input"] + c["cache_write_5m"] + c["cache_write_1h"] + c["cache_read"]
     if "long" in p and prompt > p["long"]["over"]:
         p = p["long"]
     in_k = out_k = 1.0
-    if c["fast"] and "fast" in prices[model]:
-        fast = prices[model]["fast"]
+    if c["fast"] and "fast" in row:
+        fast = row["fast"]
         in_k, out_k = fast["input"] / p["input"], fast["output"] / p["output"]
     cost = (c["input"] * p["input"] * in_k + c["cache_write_5m"] * p["cache_write_5m"] * in_k
             + c["cache_write_1h"] * p["cache_write_1h"] * in_k + c["cache_read"] * p["cache_read"] * in_k
             + c["output"] * p["output"] * out_k) / 1e6
-    return cost * (1.1 if c["us_only"] else 1.0)
+    return cost * (1.1 if c["us_only"] else 1.0), exact
+
+
+def fmt_cost(cost, estimated, unpriced, priced=True, unit=""):
+    """A cost as shown: `~` when estimated, `not priced` without any price, `partial` when some calls lack one."""
+    if not priced:
+        return "not priced"
+    return ("~" if estimated else "") + unit + "%.2f" % cost + (" partial" if unpriced else "")
 
 
 def fmt_tokens(n):
@@ -398,6 +434,7 @@ def load_prices(path=PRICES):
         return json.load(f)["models"]
 
 
+CACHE_RULE = 3  # the pricing rule of the cached costs: an entry from another rule is recomputed
 CHUNK = 8 << 20  # bytes read between two cache saves: a run cut off by the hook timeout still progresses
 PRUNE_DAYS = 30
 
@@ -458,10 +495,11 @@ def prune_cache():
 
 def scan(path, kind, prices, prices_key):
     """Totals of one transcript {first, last, cost}, updated from the bytes written since the last run.
-    The cache is keyed by the file (inode), the offset read so far and the price table; any mismatch,
+    The cache is keyed by the file (inode), the offset read so far, the price table and the pricing rule; any mismatch,
     or a file that shrank, starts over from the beginning.
     The cache holds running totals only, never log text: the transcript path (the key), offset and line
-    count, first and last timestamps, the cost, and for Claude Code the message ids with their cost (a
+    count, first and last timestamps, the cost, whether it is estimated and how many calls are priced or not, and for
+    Claude Code the message ids with their cost (a
     response is written several times while streaming: the last write counts, as in `pact metrics`);
     for Codex the reader's state (session id, model name, previous token totals to drop a repeated
     event, replay start)."""
@@ -470,14 +508,16 @@ def scan(path, kind, prices, prices_key):
     try:
         with open(cache, encoding="utf-8") as f:
             state = json.load(f)
-        if (state.get("path"), state.get("inode"), state.get("prices")) != (path, st.st_ino, prices_key) \
+        if (state.get("path"), state.get("inode"), state.get("prices"), state.get("rule")) \
+                != (path, st.st_ino, prices_key, CACHE_RULE) \
                 or not 0 <= state.get("offset", -1) <= st.st_size:
             state = None
     except (OSError, ValueError, AttributeError):
         state = None
     if state is None:
-        state = {"path": path, "inode": st.st_ino, "prices": prices_key, "offset": 0, "lines": 0,
-                 "first": None, "last": None, "cost": 0.0, "calls": {},
+        state = {"path": path, "inode": st.st_ino, "prices": prices_key, "rule": CACHE_RULE, "offset": 0, "lines": 0,
+                 "first": None, "last": None, "cost": 0.0, "estimated": False, "priced": 0, "unpriced": 0,
+                 "calls": {},
                  "codex": {"session": None, "model": "?", "last_total": None, "start": 0}}
     if state["offset"] == st.st_size:
         return state
@@ -511,7 +551,8 @@ def scan(path, kind, prices, prices_key):
                     msg = d.get("message") if isinstance(d.get("message"), dict) else {}
                     call = claude_call(d, d.get("type"), msg)
                     if call and call["model"] != "<synthetic>":
-                        state["calls"][call["id"]] = price_call(call, prices) or 0.0  # one per id: the last write
+                        cost, exact = price_call(call, prices)  # one per id: the last write
+                        state["calls"][call["id"]] = [cost or 0.0, cost is not None and not exact, cost is not None]
                     continue
                 p = d.get("payload")
                 if not isinstance(p, dict):
@@ -527,7 +568,11 @@ def scan(path, kind, prices, prices_key):
                 except (TypeError, ValueError, AttributeError, KeyError):
                     continue
                 c["session"] = meta["session"]
-                state["cost"] += sum(price_call(x, prices) or 0.0 for x in calls)
+                for x in calls:
+                    cost, exact = price_call(x, prices)
+                    state["cost"] += cost or 0.0
+                    state["estimated"] = state["estimated"] or (cost is not None and not exact)
+                    state["priced" if cost is not None else "unpriced"] += 1
             state["offset"] += end
             save_cache(cache, state)
             if state["offset"] >= st.st_size:
@@ -536,21 +581,29 @@ def scan(path, kind, prices, prices_key):
 
 
 def session_usage(files, kind, prices_path=PRICES):
-    """(age in seconds, cost in USD) of a session: its transcript files, sub-agents included.
-    Age runs from the first to the last record written."""
+    """(age in seconds, cost in USD, cost as shown) of a session: its transcript files, sub-agents included.
+    Age runs from the first to the last record written; calls without a price add nothing to the cost, and the
+    cost as shown says so (`not priced`, `partial`), as `~` says it is estimated."""
     st = os.stat(prices_path)
     prices, key = load_prices(prices_path), "%s:%d:%d" % (prices_path, st.st_size, int(st.st_mtime))
     prune_cache()
-    firsts, lasts, cost, calls = [], [], 0.0, {}
+    firsts, lasts, calls = [], [], {}
+    cost, estimated, priced, unpriced = 0.0, False, 0, 0
     for path in files:
         s = scan(path, kind, prices, key)
         firsts += [s["first"]] if s["first"] else []
         lasts += [s["last"]] if s["last"] else []
         cost += s["cost"]
+        estimated = estimated or s["estimated"]
+        priced, unpriced = priced + s["priced"], unpriced + s["unpriced"]
         calls.update(s["calls"])
-    cost += sum(calls.values())
+    for c, e, p in calls.values():
+        cost += c
+        estimated = estimated or e
+        priced, unpriced = priced + p, unpriced + (not p)
     start, end = iso_seconds(min(firsts)) if firsts else None, iso_seconds(max(lasts)) if lasts else None
-    return (end - start if start is not None and end is not None else 0.0), cost
+    age = end - start if start is not None and end is not None else 0.0
+    return age, cost, fmt_cost(cost, estimated, unpriced, priced or not unpriced, unit="$")
 
 
 def claude_session_files(sid):
@@ -577,6 +630,39 @@ def codex_session_files(sid, transcript=None):
     return []
 
 
+def check_prices(prices, days=7, tail=256 << 10):
+    """`pact doctor`: one line naming the models of the last `days` days' Claude Code sessions that have no
+    exact price; nothing otherwise. Bounded: only the last `tail` bytes of each recent transcript are read."""
+    since, models = time.time() - days * 86400, set()
+    for path, subs in claude_transcripts():
+        for p in [path] + subs:
+            try:
+                if os.path.getmtime(p) < since:
+                    continue
+                start = max(os.path.getsize(p) - tail, 0)
+                with open(p, "rb") as f:
+                    f.seek(start)
+                    lines = f.read(tail).splitlines()[1 if start else 0:]  # the first line may be cut
+            except OSError:
+                continue
+            for raw in lines:
+                try:
+                    d = json.loads(raw.decode("utf-8", "replace"))
+                    call = claude_call(d, d.get("type"), d.get("message") or {}) if isinstance(d, dict) else None
+                except (ValueError, AttributeError, TypeError):
+                    continue
+                if call and isinstance(call["model"], str) and call["model"] != "<synthetic>":
+                    models.add(call["model"])
+    missing = []
+    for m in sorted(models):
+        _, used, exact = lookup_price(m, prices)
+        if not exact:
+            missing.append("%s (%s)" % (m, "priced as " + used if used else "not priced"))
+    if missing:
+        print("Prices: no exact price in the last %d days for %s; update adapters/claude-code-prices.json "
+              "(~/pact/docs/metrics.md, Prices)" % (days, ", ".join(missing)))
+
+
 def main():
     ap = argparse.ArgumentParser(prog="pact metrics", description="Token use and cost of agent work.")
     ap.add_argument("--project", help="repository (any worktree): its main checkout and worktrees")
@@ -591,6 +677,7 @@ def main():
     ap.add_argument("--logs", action="append", metavar="DIR",
                     help="Claude Code config folder to read (repeatable; default $CLAUDE_CONFIG_DIR or ~/.claude)")
     ap.add_argument("--prices", default=PRICES, help="price table (default: adapters/claude-code-prices.json)")
+    ap.add_argument("--check-prices", action="store_true", help=argparse.SUPPRESS)  # pact doctor
     a = ap.parse_args()
     if a.logs:
         global CLAUDE_PROJECTS
@@ -603,12 +690,15 @@ def main():
     with open(a.prices) as f:
         price_doc = json.load(f)
     prices = price_doc["models"]
+    if a.check_prices:
+        return check_prices(prices)
     session = current_claude_session() if a.session == "current" else a.session
     proj = project_paths(a.project) if a.project else None
     wt = os.path.realpath(a.worktree) if a.worktree else None
 
     groups = collections.OrderedDict()
     unpriced = collections.Counter()
+    estimated = collections.Counter()  # (model, model id priced) -> calls
     sessions_seen = set()
     unattributed = set()  # with --project: sessions in deleted directories attached to no project
     parent_project = {}  # parent session id -> its project, read once
@@ -666,7 +756,8 @@ def main():
                    "session": meta["parent"] or meta["session"], "agent": meta["agent"]}
             key = tuple(row[k] for k in keys)
             g = groups.setdefault(key, {"sessions": set(), "calls": 0, "output": 0, "new_input": 0,
-                                        "cache_read": 0, "cost": 0.0, "first": day, "last": day})
+                                        "cache_read": 0, "cost": 0.0, "first": day, "last": day,
+                                        "estimated_calls": 0, "unpriced_calls": 0})
             g["sessions"].add(meta["session"])
             sessions_seen.add(meta["session"])
             g["calls"] += 1
@@ -674,28 +765,43 @@ def main():
             g["new_input"] += c["input"] + c["cache_write_5m"] + c["cache_write_1h"]
             g["cache_read"] += c["cache_read"]
             g["first"], g["last"] = min(g["first"], day), max(g["last"], day)
-            cost = price_call(c, prices)
+            cost, exact = price_call(c, prices)
             if cost is None:
                 unpriced[c["model"]] += 1
+                g["unpriced_calls"] += 1
             else:
                 g["cost"] += cost
+                if not exact:
+                    estimated[(c["model"], lookup_price(c["model"], prices)[1])] += 1
+                    g["estimated_calls"] += 1
 
     footer = ("%d sessions in deleted directories not attributed to any project" % len(unattributed)
               if unattributed else None)
+    notes = []
+    if estimated:
+        notes.append("Estimated (~, no price of their own, priced as the newest version of their family): "
+                     + ", ".join("%s as %s (%d calls)" % (m, used, n) for (m, used), n in estimated.items()))
+    if unpriced:
+        notes.append("Not priced (no price in the table, tokens counted, cost left out of partial totals): "
+                     + ", ".join("%s (%d calls)" % kv for kv in unpriced.items()))
     if not groups:
         if footer:
             print(footer, file=sys.stderr)
         die("no matching agent activity")
     if a.json:
-        if footer:
-            print(footer, file=sys.stderr)
+        for line in notes + ([footer] if footer else []):
+            print(line, file=sys.stderr)
         for key, g in groups.items():
             out = dict(zip(keys, key))
-            out.update({k: (len(v) if k == "sessions" else round(v, 4) if k == "cost" else v) for k, v in g.items()})
+            out.update({k: (len(v) if k == "sessions" else round(v, 4) if k == "cost" else v) for k, v in g.items()
+                        if not (k in ("estimated_calls", "unpriced_calls") and not v)})
+            if g["unpriced_calls"] == g["calls"]:
+                out["cost"] = None  # not priced, never 0
             print(json.dumps(out, ensure_ascii=False))
         return
 
-    total = {k: sum(g[k] for g in groups.values()) for k in ("calls", "output", "new_input", "cache_read", "cost")}
+    total = {k: sum(g[k] for g in groups.values()) for k in ("calls", "output", "new_input", "cache_read", "cost",
+                                                             "estimated_calls", "unpriced_calls")}
     first = min(g["first"] for g in groups.values())
     last = max(g["last"] for g in groups.values())
     print("Agent activity %s → %s: %d sessions (sub-agents counted separately), %d model calls"
@@ -706,22 +812,29 @@ def main():
     print("| " + " | ".join(head) + " |")
     print("|" + "---|" * len(head))
     for key, g in sorted(groups.items(), key=lambda kv: kv[0]):
-        share = 100 * g["cost"] / total["cost"] if total["cost"] else 0
+        priced = g["unpriced_calls"] < g["calls"]
+        share = "%.0f%%" % (100 * g["cost"] / total["cost"] if total["cost"] else 0) if priced else "-"
         print("| " + " | ".join(list(key) + [str(len(g["sessions"])), fmt_tokens(g["output"]), fmt_tokens(g["new_input"]),
-                                             fmt_tokens(g["cache_read"]), "%.2f" % g["cost"], "%.0f%%" % share]) + " |")
-    print("| **Total** |" + " |" * (len(keys) - 1) + " %d | %s | %s | %s | %.2f | 100%% |"
+                                             fmt_tokens(g["cache_read"]),
+                                             fmt_cost(g["cost"], g["estimated_calls"], g["unpriced_calls"], priced),
+                                             share]) + " |")
+    priced = total["unpriced_calls"] < total["calls"]
+    print("| **Total** |" + " |" * (len(keys) - 1) + " %d | %s | %s | %s | %s | %s |"
           % (len(sessions_seen), fmt_tokens(total["output"]), fmt_tokens(total["new_input"]),
-             fmt_tokens(total["cache_read"]), total["cost"]))
+             fmt_tokens(total["cache_read"]), fmt_cost(total["cost"], total["estimated_calls"],
+                                                       total["unpriced_calls"], priced), "100%" if priced else "-"))
     if "role" in keys and len(keys) > 1:
-        by_role = collections.Counter()
+        by_role, role_priced = collections.Counter(), collections.Counter()
         for key, g in groups.items():
             by_role[key[keys.index("role")]] += g["cost"]
+            role_priced[key[keys.index("role")]] += g["calls"] - g["unpriced_calls"]
         print()
-        print("Cost by role: " + " · ".join("%s %.0f%%" % (r, 100 * c / total["cost"])
-                                            for r, c in by_role.most_common() if total["cost"]))
-    if unpriced:
+        print("Cost by role%s: " % (" (partial: calls not priced left out)" if total["unpriced_calls"] else "")
+              + " · ".join("%s not priced" % r if not role_priced[r] else "%s %.0f%%" % (r, 100 * c / total["cost"])
+                           for r, c in by_role.most_common() if total["cost"] or not role_priced[r]))
+    for line in notes:
         print()
-        print("Not priced (unknown model, cost counted as 0): " + ", ".join("%s (%d calls)" % kv for kv in unpriced.items()))
+        print(line)
     if footer:
         print()
         print(footer)
