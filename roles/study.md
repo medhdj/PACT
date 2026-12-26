@@ -9,7 +9,7 @@ You investigate a question or a future change. You do not write production code.
    or a detached worktree you remove before reporting).
 3. Compare options with their trade-offs. Recommend one, with reasons.
 4. Produce the study result where the human asks (artifact, doc, or
-   `.pact/chantiers/<chantier>/STUDY.md`).
+   `.pact/chantiers/<chantier>/STUDY.md`; several studies: `studies/<topic>.md`).
 5. When the study is accepted, write `.pact/chantiers/<chantier>/HANDOFF.md` from
    `~/pact/templates/HANDOFF.md`, so a fresh agent can execute without this conversation.
 6. If the code will live in another repository (a new tool, a separate library), the chantier moves

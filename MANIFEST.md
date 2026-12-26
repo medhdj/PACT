@@ -44,7 +44,7 @@ METHOD   (~/pact)                       generic, shareable, agent-agnostic
 PROJECT  (<repo main checkout>/.pact/)  one per codebase, lives with the project
   PROFILE.md       stack, proof commands, module map, hot files, risk zones, conventions, git rules
   knowledge/       durable, curated: decisions, pitfalls, architecture notes
-  chantiers/<c>/   STATE.md, HANDOFF.md, TASKS.md, RETRO.md, reports/  — one folder per chantier
+  chantiers/<c>/   STATE.md, HANDOFF.md, TASKS.md, specs/, reports/, RETRO.md  — one folder per chantier
         ↓ executed as
 WORK     worktrees / branches / sessions   disposable
 ```

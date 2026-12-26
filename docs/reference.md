@@ -14,7 +14,7 @@
 │   └── feature.md bugfix.md lead.md handoff.md setup.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md; agent price tables
 ├── templates/                  copied by `pact init` and `pact new-chantier`
-│   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md RETRO.md
+│   ├── PROFILE.md STATE.md HANDOFF.md TASKS.md SPEC.md RETRO.md
 │   └── knowledge/ decisions.md pitfalls.md review.md
 └── bin/pact                    helper CLI
     bin/pact-claude             Claude Code: commit guard hooks, permission settings, doctor checks
@@ -23,15 +23,27 @@
 
 <project main checkout>/.pact/  project layer (committed or local: the project decides)
 ├── PROFILE.md
-├── knowledge/
+├── knowledge/  decisions.md  pitfalls.md  review.md  modules.md (if the module map is long)
 ├── chantiers/<chantier>/
-│   ├── STATE.md  LOG.md  TASKS.md  HANDOFF.md  STUDY.md  RETRO.md
-│   └── reports/<task>-<role>.md          dev, conformity, reviewer
+│   ├── STATE.md  LOG.md  HANDOFF.md  RETRO.md
+│   ├── STUDY.md                          several studies: studies/<topic>.md
+│   ├── TASKS.md                          the task table: order, dependencies, status
+│   ├── specs/<task>.md                   what to do; the dev and both verifiers read the same file
+│   ├── reports/<task>-<role>.md          dev, conformity, reviewer: evidence and findings
+│   └── drafts/                           texts to publish: pull request
 ├── tickets/<ticket>/                     feature and bugfix
-│   └── SPEC.md  conformity.md  review.md
+│   ├── SPEC.md                           what to do, nothing else
+│   ├── conformity.md  review.md
+│   ├── REPORT.md                         outcome, evidence, deviations, open points, cost
+│   └── drafts/                           pull request text, replies to review comments
 └── reviews/<pr-or-patch>/                external review
-    └── INTENT.md  conformity.md  review.md  SUMMARY.md
+    ├── INTENT.md  conformity.md  review.md  SUMMARY.md
+    └── fix/                              when fixing the findings (bugfix): SPEC.md conformity.md
+                                          review.md REPORT.md, patches
 ```
+
+A later verification round goes in the same report, under `## Round <n>`. `drafts/` and the other
+optional files are created when needed; other files stay allowed.
 
 ## Files
 
@@ -45,10 +57,15 @@
 | `knowledge/*.md` | Human approves; orchestrators (during work), lead and retros propose | Agents as needed | Durable decisions, pitfalls, review rules |
 | `STATE.md` | Orchestrator / handoff | Orchestrator, lead, human | Current truth of a chantier |
 | `LOG.md` | Orchestrator / handoff | Human, when needed | Dated session notes, appended, not read at boot |
-| `TASKS.md` | Orchestrator | Orchestrator, human | Task specs, dependencies, waves, status |
+| `TASKS.md` | Orchestrator | Orchestrator, human | Task table: dependencies, waves, status |
+| `specs/<task>.md` | Orchestrator | Dev, conformity, reviewer | One task's spec, from `templates/SPEC.md` |
 | `HANDOFF.md` | Study / handoff | Executor of the chantier | Everything needed to execute without the study conversation |
 | `RETRO.md` | Orchestrator | Human, lead | Metrics and candidate knowledge at the end of a chantier |
 | `reports/*.md` | Workers | Orchestrator, human | Evidence of each task and review |
+| `drafts/` | Orchestrator, feature, bugfix | Human | Texts to publish once approved: pull request, replies |
+| `tickets/<ticket>/SPEC.md` | Feature, bugfix | Verifiers, human | What to do, with base and worktree |
+| `REPORT.md` | Feature, bugfix | Human | Outcome of a ticket: verdicts, evidence, deviations, cost |
+| `reviews/<name>/fix/` | Bugfix | Human | Work folder fixing an external review's findings: spec, reports, `REPORT.md`, patches |
 
 ### PROFILE.md fields
 
@@ -110,7 +127,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 |---|---|---|---|---|
 | setup | `/pact-setup` | A repository after `pact init` | `PROFILE.md` (+ `knowledge/modules.md` if long) | No |
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
-| orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `STATE.md`, `RETRO.md`, reports | No |
+| orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `specs/`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | internal (launched by orchestrator) | A task spec | Code + report | Yes |
 | conformity | internal (launched by orchestrator, feature, bugfix, reviewer) | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
 | reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/<name>/`, draft comments) | No |
@@ -126,7 +143,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 | `pact install [--claude] [--codex] [--yes]` | Connect PACT to every detected agent, or only to the ones given. For Claude Code and Codex, also shows and applies the permission settings and the commit guard (`--yes`: without asking) |
 | `pact uninstall [--yes]` | Remove the agent connections (keeps `~/pact`); for Claude Code, puts back the default permission mode PACT replaced (`--yes`: without asking) |
 | `pact init` | In a repository: create `.pact/` in its main checkout from the templates (no git changes) |
-| `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md` and `reports/` |
+| `pact new-chantier <chantier>` | In a repository: create `.pact/chantiers/<chantier>/` with `STATE.md`, `specs/` and `reports/` |
 | `pact link` | Write an `AGENTS.md` pointing to CORE in the current worktree (for other agents) |
 | `pact permissions [--yes]` | In a repository: Claude Code local settings of the main checkout (`.pact/` as a working directory, reads of the PROFILE's secret files denied) |
 | `pact doctor [--mcp]` | Show which agents are connected, the permission settings, and the current repository's PACT folder, with a warning for each file read at every boot that grew past one screen |

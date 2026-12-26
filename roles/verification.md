@@ -24,7 +24,7 @@ Used when no orchestrator verifies the change. Two fresh contexts check it, in p
 3. **Merge** the two reports into **one** list of fixes. If conformity and reviewer conflict (the
    spec asks for X, the reviewer says X is wrong), do not choose: ask the human, since it questions
    the spec.
-4. Fix (if you are the author) and re-verify only what changed. Max 3 rounds on the merged list,
-   then escalate.
+4. Fix (if you are the author) and re-verify only what changed, into the same report files. Max 3
+   rounds on the merged list, then escalate.
 5. **Present the reports verbatim** to the human (paths plus their verdict lines), then your own
    summary. Never paraphrase a verifier's verdict.

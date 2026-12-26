@@ -42,12 +42,21 @@ Human ─▶ orchestrator session (role: orchestrator)
 
 ## The PACT task spec
 
-Every worker receives a self-contained spec. It always starts with the PACT header, because a
-worker may be any agent, configured or not:
+Each task has one self-contained spec, `specs/<task>.md` in the chantier folder (from
+`templates/SPEC.md`): the dev and both verifiers read the same file. Each worker's launch prompt names
+its role file, the spec's absolute path and its report file, because a worker may be any agent,
+configured or not:
 
 ```
 PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/dev.md and follow them.
-Report file: .pact/chantiers/checkout-redesign/reports/T3-dev.md
+Spec: /work/my-app/.pact/chantiers/checkout-redesign/specs/T3.md
+Report file: /work/my-app/.pact/chantiers/checkout-redesign/reports/T3-dev.md
+```
+
+The spec (`specs/T3.md`):
+
+```
+PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then the role file your launch prompt names, and follow them.
 
 Task T3 — Move cart totals to the new pricing module
 - Target: feature-checkout/src/main/.../CartTotals.kt, core-pricing/…
@@ -109,13 +118,14 @@ documentation, set `Orchestration: <tool>` in the profile, and test with a singl
 ## Without an orchestration tool
 
 The orchestrator still plans, checks and reports (`adapters/manual.md`). For each task it writes the
-worker spec as a ready-to-paste prompt. You:
+spec to `specs/<task>.md` and gives ready-to-paste prompts (role, spec path, base, worktree, report
+file). You:
 
 1. create a worktree on its own branch for the task;
-2. open a new agent session there and paste the spec;
+2. open a new agent session there and paste the dev prompt;
 3. when the worker finishes, tell the orchestrator where the report file is;
 4. open new sessions in the same worktree for the conformity verifier and the reviewer, and paste
-   their specs (one after the other if their builds would collide);
+   their prompts (one after the other if their builds would collide);
 5. relay both reports.
 
 Slower, but the method and the files are identical, so you can switch to a tool later without

@@ -88,7 +88,7 @@ new session.
 
 **A worker keeps failing the conformity check or the review.**
 After 3 rounds the orchestrator escalates. Usually the spec was ambiguous or the approach is wrong:
-amend the task in `TASKS.md` rather than pushing more fixes.
+amend the task's spec in `specs/` rather than pushing more fixes.
 
 **The reviewer produces too much noise.**
 Tighten `knowledge/review.md`: say what failure looks like in this codebase, what to skip, and keep

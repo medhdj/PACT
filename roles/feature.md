@@ -30,16 +30,17 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under revie
    whole files; keep build and test output to the result line and the failures.
 6. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
    fresh contexts, in parallel, paths only). Fix or answer every item of the merged list.
-7. Report: the verifiers' verdicts verbatim (`.pact/tickets/<ticket>/conformity.md`, `review.md`),
-   then what changed, evidence, deviations, risk level (PROFILE risk zones), open points. Wait for
-   the human gate.
+7. Report in `.pact/tickets/<ticket>/REPORT.md`: the verifiers' verdicts verbatim (`conformity.md`,
+   `review.md`), then what changed, evidence, deviations, risk level (PROFILE risk zones), open points.
+   A later pass adds `## Round <n>`, earlier content untouched. Pull request text in `drafts/`. Wait
+   for the human gate.
 8. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
-   to `.pact/tickets/<ticket>/SPEC.md` (`~/pact/docs/metrics.md`).
+   to `REPORT.md` (`~/pact/docs/metrics.md`).
 
 ## After the pull request: review comments
 Reviewers commented on the pull request (or merge request, patch), maybe after the first session
 ended. Resume from files, not memory:
-1. Read `.pact/tickets/<ticket>/` (SPEC.md, conformity.md, review.md). Fetch, and work in the
+1. Read `.pact/tickets/<ticket>/`. Fetch, and work in the
    branch's worktree (recreate it if it was removed) from the change's current head (reviewers
    may have pushed commits); record that head in SPEC.md as the base for re-verification.
 2. Read every review comment. In SPEC.md, add a **Review feedback** section: one line per comment
@@ -47,7 +48,7 @@ ended. Resume from files, not memory:
    a fix, the proof the claim holds. Wait for human approval; a comment that grows the scope
    re-opens the spec.
 3. Fix the approved items; commit only as CORE rule 7 and the PROFILE allow. Then run Do steps 5–8 (bugfix: its steps 4–7) on the diff from that base only.
-4. Draft each reply in SPEC.md exactly as it would be posted; posting it is a shared-tool write (CORE rule 7).
+4. Draft each reply in `drafts/` exactly as it would be posted; posting it is a shared-tool write (CORE rule 7).
 
 ## Don't
 - Don't grow the scope beyond the approved mini-spec; if it must grow, stop and re-approve.

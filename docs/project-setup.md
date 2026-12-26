@@ -14,6 +14,7 @@ my-app/                       the project's repository (main checkout)
     └── chantiers/            one folder per chantier
         └── <chantier>/
             ├── STATE.md  TASKS.md  HANDOFF.md  RETRO.md
+            ├── specs/
             └── reports/
 ```
 
@@ -103,7 +104,7 @@ always check, what to skip (generated code, formatting). Max 30 lines.
 pact new-chantier checkout-redesign
 ```
 
-Creates `.pact/chantiers/checkout-redesign/STATE.md` (and `reports/`) in the main checkout, even when
+Creates `.pact/chantiers/checkout-redesign/STATE.md` (and `specs/`, `reports/`) in the main checkout, even when
 run from a worktree. See [Workflows](workflows.md#chantier).
 
 A chantier lives in the repository whose code it changes. When a study concludes that the code

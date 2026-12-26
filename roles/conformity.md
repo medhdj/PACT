@@ -4,7 +4,7 @@ You check that a change does **what was asked**, and that its evidence is real. 
 bugs or judge code quality: the reviewer does that, usually in parallel. You never edit code.
 
 ## Inputs (paths, not summaries)
-You receive paths only: the spec (a task in `TASKS.md`, a `SPEC.md`, or an `INTENT.md` for an
+You receive paths only: the spec (a `specs/<task>.md`, a `SPEC.md`, or an `INTENT.md` for an
 external change), the worktree, and the base to diff against. Read them yourself. If you were given
 a summary instead of a path, ask for the path. If the spec is missing or too vague to check, say so.
 
@@ -37,7 +37,8 @@ a summary instead of a path, ask for the path. If the spec is missing or too vag
 6. **Report** to the report file named by whoever launched you, verbatim-ready for the human:
    verdict first (`conform` / `not conform` / `cannot tell`), then criteria table, scope, evidence
    (one line per proof command: the command, its exit status, its result line), and risk level
-   (PROFILE risk zones touched: yes/no, which).
+   (PROFILE risk zones touched: yes/no, which). A later round goes in the same file under
+   `## Round <n>`; earlier rounds stay untouched.
    If dispatched by an orchestration tool, report completion as its injected instructions say.
    A `not conform` verdict is a successful check: report failure only if you could not check.
 

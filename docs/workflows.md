@@ -58,7 +58,7 @@ The orchestrator then proceeds in stages, stopping at each gate:
 | Stage | The orchestrator… | You… |
 |---|---|---|
 | **Boot** | Reads CORE, profile, `STATE.md`, `HANDOFF.md`, `TASKS.md`; checks recent commits, ticket status and running workers; writes a 10-line summary | Check the summary; correct `STATE.md` if needed; answer open questions |
-| **Plan** | Writes `TASKS.md`: each task with target, change, constraints, ownership, acceptance commands; dependencies; waves | Approve or amend the plan |
+| **Plan** | Writes `TASKS.md` (dependencies, waves) and one spec per task in `specs/`: target, change, constraints, ownership, acceptance commands | Approve or amend the plan |
 | **Execute** (per task) | Launches a dev worker → launches a conformity verifier and a reviewer in parallel (fresh sessions) → merges their reports into one fix list for the dev → updates `STATE.md` | Answer escalated questions, including conformity ↔ reviewer conflicts |
 | **Gate** (per task) | Presents evidence and both verdicts, verbatim | Read according to risk; approve the commit |
 | **Close** | Writes `RETRO.md` with metrics (including `pact metrics` output) and candidate knowledge | Interpret the cost; approve which knowledge enters `knowledge/` |
@@ -106,8 +106,8 @@ spans several modules, touches hot files or a risk zone, or splits into several 
 6. It reports changes, evidence, deviations, review outcome and risk level, then waits for you.
 7. You read according to risk, commit, push and open the pull request. Delete the worktree after
    the merge.
-8. Review comments later: a fresh `/pact-feature <ticket>` session resumes from SPEC.md (see the
-   role).
+8. Review comments later: a fresh `/pact-feature <ticket>` session resumes from the ticket folder
+   (see the role).
 
 If the ticket needs an investigation first, run a [study](#study) and pass its `HANDOFF.md` to
 `/pact-feature`.
