@@ -36,6 +36,37 @@ endpoint. A quoted value (`--title 'a; b'`) hides nothing. Reads of the same too
 refused, as for `git push`, and so is a forge command with more than 16 flags in a row (not checked).
 A guard check that runs longer than 5 s refuses the command (both agents; the hooks time out at 15 s).
 
+## What the default guard covers
+
+Counted from `bin/pact-claude`. A command counts once by its words, whatever the flags that make it
+refused (`az repos pr update` once, for `--status completed`, `--auto-complete` and `--bypass-policy`);
+aliases such as `glab mr accept` or `tea pr merge` are not counted again; only commands the guard's own
+check refuses count.
+
+<!-- guard-coverage:start -->
+| Family | Mechanism | Count |
+|---|---|---|
+| Push, merge and release commands in a shell | refused (guard hook) | 29 commands: 8 git and `gh`, 9 `glab`, 5 `az`, 7 `tea` |
+| Commit commands: `git commit`, `am`, `cherry-pick`, `rebase`, `merge`, `revert`, `pull`, `commit-tree` | in a PACT project, `git commit` checked against the PROFILE's `pact` block; the others need your approval (refused on Codex) | 8 commands |
+| Secret file reads | refused (deny rules or sandbox, and the guard hook) | 17 file patterns |
+| GitHub MCP tools: file pushes, merge, branch update | refused (Claude Code deny rules, server named `github`) | 5 tools |
+| MCP tools that write to a shared tool | ask, in every mode (Claude Code) | 237 name rules, from 69 verbs and 11 whole words |
+<!-- guard-coverage:end -->
+
+Coverage example: the tools of GitHub's official MCP server (`github/github-mcp-server`, release v2.4.2,
+names from its README), listed in `tests/fixtures/github-mcp-tools.txt`, with the server named `github`.
+A tool is refused when a deny rule names it, asks when its name matches a rule above, is a read when it
+does not and holds a read verb (`get`, `list`, `search`, …), and is neither otherwise; `pact doctor`
+lists the last group among the tools you use.
+
+```
+$ python3 .github/scripts/guard_coverage.py tests/fixtures/github-mcp-tools.txt github
+98 tools: 5 refused, 35 ask, 55 are reads, 3 are neither: dismiss_notification, star_repository, unstar_repository
+```
+
+`python3 .github/scripts/guard_coverage.py` prints the table. What the guard does not cover:
+[Where a promise is weaker](#where-a-promise-is-weaker-and-why).
+
 ## Where a promise is weaker, and why
 
 | Agent | Gap | Effect | What covers it |
