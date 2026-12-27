@@ -3,12 +3,14 @@
 
   pact metrics [--project DIR] [--chantier NAME] [--worktree DIR] [--session ID|current]
                [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--by KEYS] [--json] [--prices FILE]
+  pact metrics --write .pact/(chantiers|tickets|reviews)/<name>   (writes <name>/COST.md)
 
 Readers turn each agent's logs into one record per model call; everything after that is agent
 independent. Readers: Claude Code (~/.claude/projects), Codex (~/.codex/sessions). See ~/pact/docs/metrics.md.
 """
 import argparse
 import calendar
+import fcntl
 import collections
 import glob
 import hashlib
@@ -33,6 +35,16 @@ CHANTIER_ARG_RE = re.compile(r"/pact-orchestrator(?:</command-name>\s*<command-a
 # A worktree's agent reads its project's shared `<main checkout>/.pact/` early (CORE §0): the path
 # names the project even after the worktree is deleted.
 PACT_DIR_RE = re.compile(r"(?<![\w.~/-])((?:~|/)[^\s\"'`<>()|;,]*?)/\.pact/")
+# A session's work folder (docs/metrics.md, COST.md): a file written under it with a file tool, else the
+# opening prompt's `Report file:` line, else the chantier named to a /pact-* command.
+WORK_KINDS = ("chantiers", "tickets", "reviews")
+WORK_DIR_RE = re.compile(r"(.*/\.pact/(?:chantiers|tickets|reviews)/[^/]+)/")
+REPORT_LINE_RE = re.compile(r"Report file:\s*`?([^\s`]+)")
+REPORT_FILE_RE = re.compile(r"reports/([A-Za-z0-9.]+)-([a-z][a-z-]*)\.md$")
+COMMAND_ARG_RE = re.compile(r"/pact-[a-z-]+(?:</command-name>\s*<command-args>|\s+)([\w.-]+)")
+CLAUDE_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# Codex edits files with apply_patch, called directly or from its `exec` tool.
+PATCH_PATH_RE = re.compile(r"\*\*\* (?:Add File|Update File|Delete File|Move to): ([^\n\\\"'`+]+)")
 OPENING_PROMPTS = 3
 OPENING_TOOL_CALLS = 20
 
@@ -56,7 +68,7 @@ def prompt_text(msg):
 def read_claude_transcript(path, session, parent=None):
     """One session file -> (meta, calls). Streaming writes each response several times: keep one per id."""
     meta = {"agent": "claude-code", "session": session, "parent": parent, "file": path,
-            "cwd": None, "branch": None, "prompts": [], "tool_inputs": []}
+            "cwd": None, "branch": None, "prompts": [], "tool_inputs": [], "writes": []}
     calls = collections.OrderedDict()
     with open(path, errors="replace") as f:
         for line in f:
@@ -76,10 +88,18 @@ def read_claude_transcript(path, session, parent=None):
                 local = text.lstrip().startswith(("<local-command-", "<command-name>/")) and "/pact-" not in text
                 if text.strip() and not local:
                     meta["prompts"].append(text)
-            if t == "assistant" and len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
-                for block in msg.get("content") or []:
-                    if isinstance(block, dict) and block.get("type") == "tool_use":
+            if t == "assistant" and isinstance(msg.get("content"), list):
+                opening = len(meta["tool_inputs"]) < OPENING_TOOL_CALLS
+                for block in msg["content"]:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    if opening:
                         meta["tool_inputs"].append(json.dumps(block.get("input"), ensure_ascii=False))
+                    inp = block.get("input")
+                    if block.get("name") in CLAUDE_WRITE_TOOLS and isinstance(inp, dict):
+                        written = inp.get("file_path") or inp.get("notebook_path")
+                        if isinstance(written, str):
+                            meta["writes"].append(written)
             call = claude_call(d, t, msg)
             if call:
                 calls[call["id"]] = call
@@ -180,7 +200,7 @@ def read_codex_rollout(path):
     `last_token_usage`. A spawned sub-agent's rollout starts with a replay of its parent's history
     (ordinals below `subagent_history_start_ordinal`): skipped."""
     meta = {"agent": "codex", "session": None, "parent": None, "forked_from": None, "file": path,
-            "cwd": None, "branch": None, "prompts": [], "tool_inputs": []}
+            "cwd": None, "branch": None, "prompts": [], "tool_inputs": [], "writes": []}
     calls, keys = [], []
     model, last_total, start = "?", None, 0
     with open(path, errors="replace") as f:
@@ -227,9 +247,14 @@ def read_codex_record(meta, calls, keys, d, t, p, n, model, last_total, start):
             text = codex_text(p.get("content"))
             if text.strip() and not text.lstrip().startswith(CODEX_INJECTED):
                 meta["prompts"].append(text)
-        elif pt in ("function_call", "custom_tool_call") and len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
+        elif pt in ("function_call", "custom_tool_call"):
             arg = p.get("arguments") if pt == "function_call" else p.get("input")
-            meta["tool_inputs"].append(arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False))
+            arg = arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False)
+            if len(meta["tool_inputs"]) < OPENING_TOOL_CALLS:
+                meta["tool_inputs"].append(arg)
+            if p.get("name") in ("apply_patch", "exec") and "writes" in meta:
+                patches = [arg] if p.get("name") == "apply_patch" else exec_patches(arg)
+                meta["writes"] += [w.strip() for x in patches for w in PATCH_PATH_RE.findall(x) if w.strip()]
     elif t == "event_msg" and p.get("type") == "token_count":
         info = p.get("info")
         info = info if isinstance(info, dict) else {}
@@ -249,6 +274,24 @@ def read_codex_record(meta, calls, keys, d, t, p, n, model, last_total, start):
             "reasoning": tokens(last, "reasoning_output_tokens"), "fast": False, "us_only": False})
         keys.append(key)
     return model, last_total, start
+
+
+def exec_patches(code):
+    """The patches a Codex `exec` script passes to apply_patch. A call whose argument starts with a quote or a
+    backtick: the argument, read up to `End Patch` (or the next tool call). A call whose argument is one variable:
+    the whole script before the call, as the variable can be built anywhere there. Any other argument is ignored,
+    so a patch header printed by a shell command is not a patch. Accepted limits: the script is not tokenized, so a
+    complete quoted call printed as text still counts, and before a call through a variable, a header printed or
+    prepared for another call also counts."""
+    out = []
+    for m in re.finditer(r"apply_patch\(\s*", code):
+        rest = code[m.end():]
+        if re.match(r"[A-Za-z_$][\w$]*\s*\)", rest):
+            out.append(code[:m.start()])
+        elif rest.startswith(("'", '"', "`")):
+            end = re.search(r"End Patch|\btools\.", rest)
+            out.append(rest[:end.start()] if end else rest)
+    return out
 
 
 def codex_created(path):
@@ -663,6 +706,253 @@ def check_prices(prices, days=7, tail=256 << 10):
               "(~/pact/docs/metrics.md, Prices)" % (days, ", ".join(missing)))
 
 
+# ---------------------------------------------------------------- work folders and COST.md
+
+def work_dir_of(path, cwd):
+    """Real path of the work folder `.pact/(chantiers|tickets|reviews)/<name>` a path is under, or None."""
+    if not isinstance(path, str) or not path:
+        return None
+    p = os.path.expanduser(path)
+    if not os.path.isabs(p):
+        if not cwd:
+            return None
+        p = os.path.join(cwd, p)
+    m = WORK_DIR_RE.match(os.path.normpath(p) + ("/" if p.endswith("/") else ""))
+    return os.path.realpath(m.group(1)) if m else None
+
+
+def task_role(path):
+    """(task, role) of a `reports/<task>-<role>.md` path, or None."""
+    m = REPORT_FILE_RE.search(path or "")
+    return m.groups() if m else None
+
+
+def attribute(meta):
+    """A session's work folder: {folder, source (a, b, c), task, role, others}, or None. `classify` first.
+    a: the first folder it wrote to with a file tool (the others are named, never counted);
+    b: its opening prompt's `Report file:` line; c: the chantier named to a /pact-* command."""
+    cwd, folder, source, others, report = meta["cwd"], None, None, [], None
+    for w in meta.get("writes", []):
+        d = work_dir_of(w, cwd)
+        if not d:
+            continue
+        if folder is None:
+            folder, source = d, "a"
+        elif d != folder and d not in others:
+            others.append(d)
+        if d == folder and report is None and task_role(w):
+            report = w
+    text = "\n".join(meta["prompts"])
+    m = REPORT_LINE_RE.search(text)
+    d = work_dir_of(m.group(1), cwd) if m else None
+    if d and folder in (None, d):
+        folder, source, report = d, source or "b", report or m.group(1)
+    if folder is None:
+        m = COMMAND_ARG_RE.search(text)
+        main = session_project(meta) if m else None
+        d = os.path.join(main, ".pact", "chantiers", m.group(1)) if main else None
+        if d and os.path.isdir(d):
+            folder, source = os.path.realpath(d), "c"
+    if folder is None:
+        return None
+    tr = task_role(report) or ("—", meta["role"])
+    return {"folder": folder, "source": source, "task": tr[0], "role": tr[1], "others": others}
+
+
+COST_FILE = "COST.md"
+SESSION_COLS = ["Session", "Agent", "Task", "Role", "Model", "First call (UTC)", "Last call (UTC)", "Input",
+                "Cache write 5m", "Cache write 1h", "Cache read", "Output", "Cost (USD)", "Also wrote to"]
+TOKEN_KINDS = [("Input", "input"), ("Cache write 5m", "cache_write_5m"), ("Cache write 1h", "cache_write_1h"),
+               ("Cache read", "cache_read"), ("Output", "output")]
+
+
+def cell(v):
+    """A table cell from log data: names and times only, never free text (no `|`)."""
+    v = re.sub(r"[^\w .:/+~?—-]", "_", str(v))
+    return v or "—"
+
+
+def short_dir(d):
+    return "/".join(d.split(os.sep)[-2:])
+
+
+def session_rows(meta, calls, att, prices):
+    """One COST.md row per model of a session: token counts, first and last call, cost or `not priced`."""
+    by_model = collections.OrderedDict()
+    for c in calls:
+        r = by_model.setdefault(c["model"], dict({k: 0 for _, k in TOKEN_KINDS}, cost=0.0, est=False,
+                                                 unpriced=0, n=0, first=c["ts"], last=c["ts"]))
+        for _, k in TOKEN_KINDS:
+            r[k] += c[k]
+        cost, exact = price_call(c, prices)
+        r["n"] += 1
+        r["unpriced"] += cost is None
+        r["cost"] += cost or 0.0
+        r["est"] = r["est"] or (cost is not None and not exact)
+        r["first"], r["last"] = min(r["first"], c["ts"]), max(r["last"], c["ts"])
+    rows = []
+    for model, r in by_model.items():
+        row = dict(zip(SESSION_COLS, [cell(meta["session"]), meta["agent"], cell(att["task"]), cell(att["role"]),
+                                      cell(model), cell(r["first"][:16].replace("T", " ")),
+                                      cell(r["last"][:16].replace("T", " "))]))
+        row.update({col: str(r[k]) for col, k in TOKEN_KINDS})
+        # Up to 6 decimals, so that totals rounded once after summing equal `pact metrics` to the cent.
+        row["Cost (USD)"] = "not priced" if r["unpriced"] == r["n"] else \
+            ("~" if r["est"] else "") + re.sub(r"(\.\d\d\d*?)0+$", r"\1", "%.6f" % r["cost"])
+        row["Also wrote to"] = ", ".join(cell(short_dir(o)) for o in att["others"]) or "—"
+        rows.append(row)
+    return rows
+
+
+def folder_rows(folder, prices):
+    """(rows, sessions found in the logs, source of each session) of a work folder (real path). A sub-agent
+    with no folder of its own takes the folder and task of its nearest ancestor that has one. When an ancestor's
+    log is gone before one is found, the sub-agent is not counted as found: its earlier row, if any, is kept."""
+    rows, found, sources, atts, parents, orphans = [], set(), {}, {}, {}, []
+    for meta, calls in itertools.chain(claude_sessions(), codex_sessions()):
+        found.add(meta["session"])
+        classify(meta)
+        att = atts[meta["session"]] = attribute(meta)
+        parents[meta["session"]] = meta["parent"]
+        if att is None and meta["parent"]:
+            orphans.append((meta, calls))
+        elif att and att["folder"] == folder:
+            rows += session_rows(meta, calls, att, prices)
+            sources[meta["session"]] = att["source"]
+    for meta, calls in orphans:
+        sid, seen, att = meta["parent"], {meta["session"]}, None
+        while sid and sid not in seen:
+            if sid not in atts:  # an ancestor's log is gone: nothing known
+                found.discard(meta["session"])
+                break
+            seen.add(sid)
+            att = atts[sid]
+            if att:
+                break
+            sid = parents[sid]
+        if att and att["folder"] == folder:
+            rows += session_rows(meta, calls, dict(att, role=meta["role"], others=[]), prices)
+            sources[meta["session"]] = "parent"
+    return rows, found, sources
+
+
+def check_work_dir(folder):
+    """Real path of a `<project>/.pact/(chantiers|tickets|reviews)/<name>` folder, else ValueError. No component
+    from `.pact` down may be a symlink (a symlink above the project is allowed)."""
+    p = os.path.abspath(folder)
+    parts = p.split(os.sep)
+    if len(parts) < 4 or parts[-3] != ".pact" or parts[-2] not in WORK_KINDS or parts[-1] in ("", ".", ".."):
+        raise ValueError("not a .pact/(chantiers|tickets|reviews)/<name> folder: %s" % folder)
+    real = os.path.realpath(p)
+    if real != os.path.join(os.path.realpath(os.sep.join(parts[:-3]) or os.sep), *parts[-3:]) \
+            or not os.path.isdir(real):
+        raise ValueError("not a folder, or a symlink from .pact down: %s" % folder)
+    return real
+
+
+def read_rows(path):
+    """The session rows of an existing COST.md (a symlink is refused)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return []
+    except OSError:
+        raise ValueError("cannot read %s (a symlink?)" % path)
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    head = "| " + " | ".join(SESSION_COLS) + " |"
+    rows = []
+    if head in lines:
+        for l in lines[lines.index(head) + 2:]:
+            if not l.startswith("|"):
+                break
+            cells = [c.strip() for c in l.strip().strip("|").split("|")]
+            if len(cells) == len(SESSION_COLS):
+                rows.append(dict(zip(SESSION_COLS, cells)))
+    return rows
+
+
+def cost_parts(s):
+    """(cost, estimated, has a price, lacks a price) of a cost as shown."""
+    if s == "not priced":
+        return 0.0, False, False, True
+    m = re.match(r"(~?)\$?([\d.]+)( partial)?$", s)
+    return (float(m.group(2)), bool(m.group(1)), True, bool(m.group(3))) if m else (0.0, False, False, True)
+
+
+def sum_costs(costs):
+    t = [0.0, False, False, False]
+    for s in costs:
+        c, e, p, u = cost_parts(s)
+        t = [t[0] + c, t[1] or e, t[2] or p, t[3] or u]
+    return fmt_cost(t[0], t[1], t[3], t[2]) if costs else ""
+
+
+def render(folder, rows):
+    kind, name = folder.split(os.sep)[-2:]
+    roles = sorted({r["Role"] for r in rows})
+    tasks = sorted({r["Task"] for r in rows}, key=lambda t: (t == "—", t)) if kind == "chantiers" else []
+    out = ["# Cost of %s/%s" % (kind, name), "",
+           "Generated by `pact metrics --write`, do not edit: a run replaces the rows of the sessions in the logs and "
+           "keeps the others. First and last calls are bounds, not time worked. `~`: estimated price; "
+           "`not priced`: no price, tokens counted (docs/metrics.md).", "", "## By role", "",
+           "| Task | " + " | ".join(roles + ["Total"]) + " |", "|" + "---|" * (len(roles) + 2)]
+    for t in tasks:
+        mine = [r for r in rows if r["Task"] == t]
+        out.append("| %s | %s |" % (t, " | ".join(
+            [sum_costs([r["Cost (USD)"] for r in mine if r["Role"] == role]) for role in roles]
+            + [sum_costs([r["Cost (USD)"] for r in mine])])))
+    out.append("| **Total** | %s |" % " | ".join(
+        [sum_costs([r["Cost (USD)"] for r in rows if r["Role"] == role]) for role in roles]
+        + [sum_costs([r["Cost (USD)"] for r in rows])]))
+    out += ["", "## Sessions", "", "| " + " | ".join(SESSION_COLS) + " |", "|" + "---|" * len(SESSION_COLS)]
+    for r in sorted(rows, key=lambda r: (r["First call (UTC)"], r["Session"], r["Model"])):
+        out.append("| " + " | ".join(r[c] for c in SESSION_COLS) + " |")
+    return "\n".join(out) + "\n"
+
+
+def update_cost_file(folder, rows, sessions):
+    """Replace the rows of `sessions` in <folder>/COST.md with `rows`, keep the other rows; locked, atomic.
+    Also the entry point for a turn-end hook updating one session. Raises ValueError on a refused folder."""
+    folder, sessions = check_work_dir(folder), {cell(s) for s in sessions}
+    fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_DIRECTORY", 0))
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        path = os.path.join(folder, COST_FILE)
+        kept = [r for r in read_rows(path) if r["Session"] not in sessions]
+        tmp = os.path.join(folder, ".%s.%d.tmp" % (COST_FILE, os.getpid()))
+        if os.path.lexists(tmp):  # left by a crashed run of the same pid; we hold the lock
+            os.remove(tmp)
+        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        try:
+            with os.fdopen(out, "w", encoding="utf-8") as f:
+                f.write(render(folder, kept + rows))
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.lexists(tmp):
+                os.remove(tmp)
+            raise
+        return len(kept)
+    finally:
+        os.close(fd)  # releases the lock
+
+
+def write_cost(folder, prices):
+    try:
+        real = check_work_dir(folder)
+    except ValueError as e:
+        die(str(e))
+    rows, found, sources = folder_rows(real, prices)
+    try:
+        kept = update_cost_file(real, rows, found)
+    except (ValueError, OSError) as e:
+        die(str(e))
+    n = collections.Counter(sources.values())
+    print("%s: %d sessions from the logs (%s), %d rows kept from sessions whose logs are gone"
+          % (os.path.join(folder, COST_FILE), len(sources),
+             ", ".join("%s %d" % (k, n[k]) for k in ("a", "b", "c", "parent")), kept))
+
+
 def main():
     ap = argparse.ArgumentParser(prog="pact metrics", description="Token use and cost of agent work.")
     ap.add_argument("--project", help="repository (any worktree): its main checkout and worktrees")
@@ -671,19 +961,21 @@ def main():
     ap.add_argument("--session", help="session id, or 'current' (latest session of the current directory)")
     ap.add_argument("--since", help="YYYY-MM-DD, inclusive")
     ap.add_argument("--until", help="YYYY-MM-DD, inclusive")
-    ap.add_argument("--by", default="worktree,role", help="grouping keys among worktree, branch, role, "
+    ap.add_argument("--by", help="grouping keys among worktree, branch, role, "
                     "chantier, model, day, session, agent (default: worktree,role)")
     ap.add_argument("--json", action="store_true", help="one JSON object per group")
     ap.add_argument("--logs", action="append", metavar="DIR",
                     help="Claude Code config folder to read (repeatable; default $CLAUDE_CONFIG_DIR or ~/.claude)")
     ap.add_argument("--prices", default=PRICES, help="price table (default: adapters/claude-code-prices.json)")
     ap.add_argument("--check-prices", action="store_true", help=argparse.SUPPRESS)  # pact doctor
+    ap.add_argument("--write", metavar="FOLDER", help="write FOLDER/COST.md, the cost of a work folder "
+                    ".pact/(chantiers|tickets|reviews)/<name> (docs/metrics.md)")
     a = ap.parse_args()
     if a.logs:
         global CLAUDE_PROJECTS
         CLAUDE_PROJECTS = [os.path.join(os.path.expanduser(d), "projects") for d in a.logs]
 
-    keys = [k.strip() for k in a.by.split(",") if k.strip()]
+    keys = [k.strip() for k in (a.by if a.by is not None else "worktree,role").split(",") if k.strip()]
     bad = [k for k in keys if k not in ("worktree", "branch", "role", "chantier", "model", "day", "session", "agent")]
     if bad:
         die("unknown --by key: %s" % ", ".join(bad))
@@ -692,6 +984,10 @@ def main():
     prices = price_doc["models"]
     if a.check_prices:
         return check_prices(prices)
+    if a.write:
+        if a.project or a.chantier or a.worktree or a.session or a.since or a.until or a.json or a.by is not None:
+            die("--write takes only --logs and --prices")
+        return write_cost(a.write, prices)
     session = current_claude_session() if a.session == "current" else a.session
     proj = project_paths(a.project) if a.project else None
     wt = os.path.realpath(a.worktree) if a.worktree else None
