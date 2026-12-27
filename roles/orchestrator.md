@@ -48,9 +48,8 @@ Report file: <main checkout>/.pact/chantiers/<chantier>/reports/<task>-<role>.md
 7. When the human says a change is merged: remove its worktree and branch (MANIFEST §3 *Work artifacts*).
 
 ## D. Close the chantier
-1. Write `RETRO.md` from `~/pact/templates/RETRO.md`: metrics + *candidate* knowledge. For the cost,
-   run `~/pact/bin/pact metrics --project . --chantier <chantier> --by worktree,role` and paste its output
-   without comment; map each worktree to its task (see `~/pact/docs/metrics.md`).
+1. Run `~/pact/bin/pact metrics --write .pact/chantiers/<chantier>` once. Write `RETRO.md` from
+   `~/pact/templates/RETRO.md` (metrics and *candidate* knowledge), pointing to `COST.md`.
    Your own feedback about PACT: `feedback/orchestrator.md` (`~/pact/templates/FEEDBACK.md`). Before
    collecting `feedback/` into *Method feedback*, check each line in the log of the session that wrote it:
    each message or quote is in an earlier tool result, not one showing this file (`<…>` matches anything, a
@@ -74,4 +73,4 @@ history on every call.
 Never push. Commit only as CORE rule 7 allows. Never commit PACT/agent files. Never edit code.
 A lasting project rule the human states (not specific to this chantier) is proposed right away for the PROFILE
 or `knowledge/`, not kept in STATE.md until the retro, nor only in an agent's own memory feature.
-After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers; and the session cost so far (`pact metrics --session current`).
+After each wave report per task: outcome, evidence, findings fixed/rejected (why), blockers, and cost so far from `COST.md`.

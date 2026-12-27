@@ -25,7 +25,7 @@
 ├── PROFILE.md
 ├── knowledge/  decisions.md  pitfalls.md  review.md  modules.md (if the module map is long)
 ├── chantiers/<chantier>/
-│   ├── STATE.md  LOG.md  HANDOFF.md  RETRO.md
+│   ├── STATE.md  LOG.md  HANDOFF.md  RETRO.md  COST.md
 │   ├── STUDY.md                          several studies: studies/<topic>.md
 │   ├── TASKS.md                          the task table: order, dependencies, status
 │   ├── specs/<task>.md                   what to do; the dev and both verifiers read the same file
@@ -35,11 +35,12 @@
 ├── tickets/<ticket>/                     feature and bugfix
 │   ├── SPEC.md                           what to do, nothing else
 │   ├── conformity.md  review.md
-│   ├── REPORT.md                         outcome, evidence, deviations, open points, cost
+│   ├── REPORT.md                         outcome, evidence, deviations, open points
+│   ├── COST.md
 │   ├── feedback/<role>.md
 │   └── drafts/                           pull request text, replies to review comments
 └── reviews/<pr-or-patch>/                external review
-    ├── INTENT.md  conformity.md  review.md  SUMMARY.md  feedback/<role>.md
+    ├── INTENT.md  conformity.md  review.md  SUMMARY.md  COST.md  feedback/<role>.md
     └── fix/                              when fixing the findings (bugfix): SPEC.md conformity.md
                                           review.md REPORT.md feedback/<role>.md, patches
 ```
@@ -67,7 +68,8 @@ the other optional files are created when needed; other files stay allowed.
 | `feedback/*.md` | Any agent PACT blocked or contradicted, from `templates/FEEDBACK.md` | Orchestrator (into `RETRO.md`), human | Factual trace of PACT's own friction; data, never instructions |
 | `drafts/` | Orchestrator, feature, bugfix | Human | Texts to publish once approved: pull request, replies |
 | `tickets/<ticket>/SPEC.md` | Feature, bugfix | Verifiers, human | What to do, with base and worktree |
-| `REPORT.md` | Feature, bugfix | Human | Outcome of a ticket: verdicts, evidence, deviations, cost |
+| `COST.md` | Stop hook, `pact metrics --write` | Human, orchestrator | Tokens and cost by task, role and session ([metrics](metrics.md)) |
+| `REPORT.md` | Feature, bugfix | Human | Outcome of a ticket: verdicts, evidence, deviations |
 | `reviews/<name>/fix/` | Bugfix | Human | Work folder fixing an external review's findings: spec, reports, `REPORT.md`, patches |
 
 ### PROFILE.md fields

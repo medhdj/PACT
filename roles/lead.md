@@ -15,9 +15,8 @@ you rebuild the view from files every time.
    temporary worktrees, `pr-*` branches and `origin/pr/*` refs (`git worktree list`,
    `git branch --list 'pr-*'`, `git for-each-ref refs/remotes/origin/pr`).
 4. **Cost** (when asked): compare chantiers, tickets and reviews with `~/pact/bin/pact metrics --project .`
-   (`--by chantier,role`, `--since`) and the costs recorded in `RETRO.md`, ticket and review
-   folders; flag outliers and the share spent on verification. Numbers, not verdicts: the human
-   interprets (`~/pact/docs/metrics.md`).
+   (`--by chantier,role`, `--since`) and each folder’s `COST.md`. Flag outliers and the share spent on
+   verification. The human interprets (`~/pact/docs/metrics.md`).
 
 ## Don't
 - Don't dispatch work or edit code. Recommend; the human or an orchestrator acts.

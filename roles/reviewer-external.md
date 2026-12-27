@@ -50,9 +50,7 @@ Then write `.pact/reviews/<name>/SUMMARY.md`:
 - the conformity verdict and your findings, as written in their reports;
 - a **draft** of the comments to post: `file:line`, text, and blocking / suggestion. Written for a
   human colleague: factual, constructive, with the failure scenario and a suggested direction;
-- a recommendation: approve / comment / request changes;
-- the cost: output of `~/pact/bin/pact metrics --session current --by role`, without comment (if the review
-  spanned several sessions: `~/pact/bin/pact metrics --worktree <review worktree> --by role`).
+- a recommendation: approve / comment / request changes.
 
 Then remove the worktree, the `pr-<n>` (or `patch-<name>`) branch and the `origin/pr/<n>` ref (MANIFEST §3 *Work artifacts*: the local
 head still equals the fetched head; a patch: after `git add -A`, `git diff --cached` equals the applied patch,

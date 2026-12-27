@@ -17,6 +17,7 @@ import hashlib
 import itertools
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -132,11 +133,13 @@ def claude_transcripts():
             for path in [p for d in CLAUDE_PROJECTS for p in glob.glob(os.path.join(d, "*", "*.jsonl"))]]
 
 
-def claude_sessions():
+def claude_sessions(transcripts=None):
     """A resumed or forked session copies earlier responses into its own file: each response is
     counted once, in the oldest file that holds it."""
     files = []
-    for path, subs in claude_transcripts():
+    if transcripts is None:
+        transcripts = claude_transcripts()
+    for path, subs in transcripts:
         sid = os.path.basename(path)[:-len(".jsonl")]
         files.append((path, sid, None))
         for sub in subs:
@@ -301,10 +304,43 @@ def codex_created(path):
         return 0
 
 
-def codex_sessions():
+def codex_rollouts():
+    return glob.glob(os.path.join(CODEX_SESSIONS, "[0-9]*", "[0-9]*", "[0-9]*", "rollout-*.jsonl"))
+
+
+def codex_family(sid, files):
+    """Only open unrelated rollouts for their first record. Children may precede their parents."""
+    children = collections.defaultdict(list)
+    paths = []
+    for path in set(codex_rollouts()).union(files):
+        try:
+            with open(path, errors="replace") as f:
+                record = json.loads(f.readline())
+            if record.get("type") == "session_meta":
+                p = record["payload"]
+                if p.get("id") == sid and path in files:
+                    paths.append(path)
+                elif text_or_none(p.get("parent_thread_id")) and text_or_none(p.get("id")):
+                    children[p["parent_thread_id"]].append((p["id"], path))
+        except (OSError, ValueError, AttributeError, KeyError):
+            continue
+    if not paths:
+        return []
+    pending, seen = [sid], {sid}
+    while pending:
+        for child, path in children[pending.pop()]:
+            if child not in seen:
+                seen.add(child)
+                pending.append(child)
+                paths.append(path)
+    return paths
+
+
+def codex_sessions(files=None):
     """A forked session may copy its source's history: each token event is counted once, in the
     session it was forked from."""
-    files = sorted(glob.glob(os.path.join(CODEX_SESSIONS, "[0-9]*", "[0-9]*", "[0-9]*", "rollout-*.jsonl")))
+    if files is None:
+        files = codex_rollouts()
     read, seen = [], {}
     for path in sorted(files, key=lambda f: (codex_created(f), f)):
         try:
@@ -352,13 +388,17 @@ def classify(meta):
 _main_cache = {}
 
 
+def git_env():
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def main_checkout(path):
     if path not in _main_cache:
         main = None
         if path and os.path.isdir(path):
             try:
                 r = subprocess.run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                   capture_output=True, text=True, timeout=10)
+                                   env=git_env(), capture_output=True, text=True, timeout=10)
                 if r.returncode == 0:
                     main = os.path.dirname(r.stdout.strip().rstrip("/"))
             except (OSError, subprocess.SubprocessError):
@@ -708,8 +748,8 @@ def check_prices(prices, days=7, tail=256 << 10):
 
 # ---------------------------------------------------------------- work folders and COST.md
 
-def work_dir_of(path, cwd):
-    """Real path of the work folder `.pact/(chantiers|tickets|reviews)/<name>` a path is under, or None."""
+def work_dir_of(path, cwd, resolve=os.path.realpath):
+    """Path of the work folder `.pact/(chantiers|tickets|reviews)/<name>` a path is under, or None."""
     if not isinstance(path, str) or not path:
         return None
     p = os.path.expanduser(path)
@@ -718,7 +758,7 @@ def work_dir_of(path, cwd):
             return None
         p = os.path.join(cwd, p)
     m = WORK_DIR_RE.match(os.path.normpath(p) + ("/" if p.endswith("/") else ""))
-    return os.path.realpath(m.group(1)) if m else None
+    return resolve(m.group(1)) if m else None
 
 
 def task_role(path):
@@ -727,13 +767,13 @@ def task_role(path):
     return m.groups() if m else None
 
 
-def attribute(meta):
+def attribute(meta, resolve=os.path.realpath):
     """A session's work folder: {folder, source (a, b, c), task, role, others}, or None. `classify` first.
     a: the first folder it wrote to with a file tool (the others are named, never counted);
     b: its opening prompt's `Report file:` line; c: the chantier named to a /pact-* command."""
     cwd, folder, source, others, report = meta["cwd"], None, None, [], None
     for w in meta.get("writes", []):
-        d = work_dir_of(w, cwd)
+        d = work_dir_of(w, cwd, resolve)
         if not d:
             continue
         if folder is None:
@@ -744,7 +784,7 @@ def attribute(meta):
             report = w
     text = "\n".join(meta["prompts"])
     m = REPORT_LINE_RE.search(text)
-    d = work_dir_of(m.group(1), cwd) if m else None
+    d = work_dir_of(m.group(1), cwd, resolve) if m else None
     if d and folder in (None, d):
         folder, source, report = d, source or "b", report or m.group(1)
     if folder is None:
@@ -752,7 +792,7 @@ def attribute(meta):
         main = session_project(meta) if m else None
         d = os.path.join(main, ".pact", "chantiers", m.group(1)) if main else None
         if d and os.path.isdir(d):
-            folder, source = os.path.realpath(d), "c"
+            folder, source = resolve(d), "c"
     if folder is None:
         return None
     tr = task_role(report) or ("—", meta["role"])
@@ -804,20 +844,29 @@ def session_rows(meta, calls, att, prices):
     return rows
 
 
-def folder_rows(folder, prices):
-    """(rows, sessions found in the logs, source of each session) of a work folder (real path). A sub-agent
+def hook_folder(path):
+    """Resolve aliases above the project, preserving symlinks below it for check_work_dir."""
+    root, pact, kind, name = os.path.abspath(path).rsplit(os.sep, 3)
+    return os.path.join(os.path.realpath(root or os.sep), pact, kind, name)
+
+
+def folder_rows(folder, prices, sessions=None):
+    """Rows (grouped by folder when folder is None), sessions found and their sources. A sub-agent
     with no folder of its own takes the folder and task of its nearest ancestor that has one. When an ancestor's
     log is gone before one is found, the sub-agent is not counted as found: its earlier row, if any, is kept."""
-    rows, found, sources, atts, parents, orphans = [], set(), {}, {}, {}, []
-    for meta, calls in itertools.chain(claude_sessions(), codex_sessions()):
+    rows, found, sources, atts, parents, orphans = collections.defaultdict(list), set(), {}, {}, {}, []
+    resolve = hook_folder if folder is None else os.path.realpath
+    if sessions is None:
+        sessions = itertools.chain(claude_sessions(), codex_sessions())
+    for meta, calls in sessions:
         found.add(meta["session"])
         classify(meta)
-        att = atts[meta["session"]] = attribute(meta)
+        att = atts[meta["session"]] = attribute(meta, resolve)
         parents[meta["session"]] = meta["parent"]
         if att is None and meta["parent"]:
             orphans.append((meta, calls))
-        elif att and att["folder"] == folder:
-            rows += session_rows(meta, calls, att, prices)
+        elif att and (folder is None or att["folder"] == folder):
+            rows[att["folder"]] += session_rows(meta, calls, att, prices)
             sources[meta["session"]] = att["source"]
     for meta, calls in orphans:
         sid, seen, att = meta["parent"], {meta["session"]}, None
@@ -830,10 +879,10 @@ def folder_rows(folder, prices):
             if att:
                 break
             sid = parents[sid]
-        if att and att["folder"] == folder:
-            rows += session_rows(meta, calls, dict(att, role=meta["role"], others=[]), prices)
+        if att and (folder is None or att["folder"] == folder):
+            rows[att["folder"]] += session_rows(meta, calls, dict(att, role=meta["role"], others=[]), prices)
             sources[meta["session"]] = "parent"
-    return rows, found, sources
+    return (rows if folder is None else rows[folder]), found, sources
 
 
 def check_work_dir(folder):
@@ -862,6 +911,8 @@ def read_rows(path):
         lines = f.read().splitlines()
     head = "| " + " | ".join(SESSION_COLS) + " |"
     rows = []
+    if lines and head not in lines:
+        raise ValueError("refusing to overwrite %s without a generated session table" % path)
     if head in lines:
         for l in lines[lines.index(head) + 2:]:
             if not l.startswith("|"):
@@ -893,7 +944,7 @@ def render(folder, rows):
     roles = sorted({r["Role"] for r in rows})
     tasks = sorted({r["Task"] for r in rows}, key=lambda t: (t == "—", t)) if kind == "chantiers" else []
     out = ["# Cost of %s/%s" % (kind, name), "",
-           "Generated by `pact metrics --write`, do not edit: a run replaces the rows of the sessions in the logs and "
+           "Do not edit. Rows update at turn end. `pact metrics --write` recomputes all rows from available logs and "
            "keeps the others. First and last calls are bounds, not time worked. `~`: estimated price; "
            "`not priced`: no price, tokens counted (docs/metrics.md).", "", "## By role", "",
            "| Task | " + " | ".join(roles + ["Total"]) + " |", "|" + "---|" * (len(roles) + 2)]
@@ -911,20 +962,25 @@ def render(folder, rows):
     return "\n".join(out) + "\n"
 
 
-def update_cost_file(folder, rows, sessions):
-    """Replace the rows of `sessions` in <folder>/COST.md with `rows`, keep the other rows; locked, atomic.
-    Also the entry point for a turn-end hook updating one session. Raises ValueError on a refused folder."""
-    folder, sessions = check_work_dir(folder), {cell(s) for s in sessions}
+def update_cost_file(folder, rows=None, sessions=None, *, prices=None):
+    """Replace session rows atomically. For --write, lock before scanning so a newer update cannot slip in."""
+    folder = check_work_dir(folder)
     fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_DIRECTORY", 0))
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        sources = {}
+        if rows is None:
+            rows, sessions, sources = folder_rows(folder, prices)
+        sessions = {cell(s) for s in sessions}
+        if not os.path.samestat(os.stat(check_work_dir(folder)), os.fstat(fd)):
+            raise ValueError("work folder changed while locked: %s" % folder)
         path = os.path.join(folder, COST_FILE)
         kept = [r for r in read_rows(path) if r["Session"] not in sessions]
         tmp = os.path.join(folder, ".%s.%d.tmp" % (COST_FILE, os.getpid()))
         if os.path.lexists(tmp):  # left by a crashed run of the same pid; we hold the lock
             os.remove(tmp)
-        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
         try:
+            out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
             with os.fdopen(out, "w", encoding="utf-8") as f:
                 f.write(render(folder, kept + rows))
             os.replace(tmp, path)
@@ -932,19 +988,41 @@ def update_cost_file(folder, rows, sessions):
             if os.path.lexists(tmp):
                 os.remove(tmp)
             raise
-        return len(kept)
+        return len(kept), sources
     finally:
         os.close(fd)  # releases the lock
 
 
+def update_session_cost(kind, sid, files):
+    """Stop hook: refresh only this session and its descendants, leaving other sessions alone."""
+    if not sid or not re.fullmatch(r"[A-Za-z0-9-]+", sid) or not files:
+        return
+    if kind == "codex":
+        sessions = codex_sessions(codex_family(sid, files))
+    else:
+        if os.path.basename(files[0]) != sid + ".jsonl":  # reminder fell back to another session
+            return
+        sessions = claude_sessions([(files[0], files[1:])])
+    groups, _, _ = folder_rows(None, load_prices(), sessions)
+    for folder, rows in groups.items():
+        if not rows:
+            continue
+        try:
+            folder = check_work_dir(folder)
+            path = Path(folder)
+            if any(os.path.lexists(p / ".git") for p in (path, *path.parents)):
+                git = subprocess.run(["git", "-C", folder, "check-ignore", "-q", COST_FILE],
+                                     env=git_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if git.returncode:
+                    continue
+            update_cost_file(folder, rows, {r["Session"] for r in rows})
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+
+
 def write_cost(folder, prices):
     try:
-        real = check_work_dir(folder)
-    except ValueError as e:
-        die(str(e))
-    rows, found, sources = folder_rows(real, prices)
-    try:
-        kept = update_cost_file(real, rows, found)
+        kept, sources = update_cost_file(folder, prices=prices)
     except (ValueError, OSError) as e:
         die(str(e))
     n = collections.Counter(sources.values())

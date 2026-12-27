@@ -4,6 +4,8 @@
 
 Run from the repository root: python3 -m unittest discover -s tests -v
 """
+import concurrent.futures
+import fcntl
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -14,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 METRICS = os.path.join(ROOT, "bin", "pact-metrics")
@@ -350,6 +353,191 @@ class CostFile(unittest.TestCase):
 
     def rows(self, folder=None):
         return {(r["Session"], r["Model"]): r for r in m.read_rows(os.path.join(folder or self.x, "COST.md"))}
+
+    def ignore_cost(self):
+        with open(os.path.join(self.proj, ".gitignore"), "w") as f:
+            f.write(".pact/\n")
+
+    def stop(self, sid, script=CLAUDE, git_env=None, **extra):
+        env = dict(PATH=os.environ["PATH"], HOME=self.home, PACT_HOME=ROOT, **(git_env or {}))
+        r = subprocess.run([sys.executable, "-I", script, "session-reminder"], env=env, cwd=self.proj,
+                           input=json.dumps(dict({"session_id": sid, "cwd": self.proj}, **extra)), capture_output=True,
+                           text=True, timeout=10)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
+
+    def test_stop_matches_write_and_preserves_other_sessions(self):
+        self.ignore_cost()
+        self.table = m.PRICES
+        report = "Report file: " + self.x + "/reports/T1-dev.md"
+        self.session("one", [report], models=[NEVER])
+        self.session("child", sub_of="one")
+        self.session("two", [report])
+        for sid, parent, prompts in [("a", "b", []), ("b", "root", ["Report file: " + self.y + "/report.md"]),
+                                     ("root", None, [report]), ("other", None, [report])]:
+            codex_rollout(os.path.join(self.codex, "rollout-" + sid + ".jsonl"), sid, self.proj, prompts, parent=parent)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(self.stop, ["one", "two"])), ["", ""])
+        self.assertEqual(self.stop("root", CODEX), "")
+        self.assertEqual({sid for sid, _ in self.rows()}, {"one", "one/child", "two", "root"})
+        self.assertEqual({sid for sid, _ in self.rows(self.y)}, {"a", "b"})
+        self.assertIn("not priced", self.text(self.y))
+        before = self.text(), self.text(self.y)
+        self.stop("root", CODEX)
+        self.assertEqual(before, (self.text(), self.text(self.y)))
+        os.unlink(os.path.join(self.codex, "rollout-other.jsonl"))
+        self.write()
+        self.write(self.y)
+        self.assertEqual(before, (self.text(), self.text(self.y)))
+
+    def test_stop_refusals(self):
+        self.session("one", ["Report file: " + self.x + "/report.md"])
+        self.assertEqual(self.stop("one"), "")  # Git does not ignore COST.md
+        self.assertEqual(os.listdir(self.x), [])
+        path = os.path.join(self.x, "COST.md")
+        with open(path, "w") as f:
+            f.write("tracked")
+        subprocess.run(["git", "-C", self.proj, "add", path], check=True)
+        self.ignore_cost()
+        self.assertEqual(self.stop("one"), "")
+        self.assertEqual(self.text(), "tracked")
+        os.unlink(path)
+        subprocess.run(["git", "-C", self.proj, "add", "-u"], check=True)
+        self.session("none")
+        for sid in ("none", "missing", ["invalid"]):
+            self.assertEqual(self.stop(sid), "")
+        self.assertEqual(os.listdir(self.x), [])
+        alias = self.x + "-link"
+        os.symlink(self.x, alias)
+        self.session("alias", ["Report file: " + alias + "/report.md"])
+        self.assertEqual(self.stop("alias"), "")
+        self.assertEqual(os.listdir(self.x), [])
+        os.symlink(self.table, path)
+        self.assertEqual(self.stop("one"), "")
+        self.assertTrue(os.path.islink(path))
+
+    def test_stop_git_discovery(self):
+        report = "Report file: " + self.x + "/report.md"
+        self.session("one", [report])
+        self.write()
+        before = self.text()
+        self.session("two", [report])
+        ceiling = {"GIT_CEILING_DIRECTORIES": self.proj}
+        self.assertEqual(self.stop("two", git_env=ceiling), "")
+        self.assertEqual(self.text(), before)
+        self.ignore_cost()
+        self.assertEqual(self.stop("two", git_env=ceiling), "")
+        self.assertNotEqual(self.text(), before)
+        before = self.text()
+        git = os.path.join(self.proj, ".git")
+        os.rename(git, git + "-saved")
+        with open(git, "w") as f:
+            f.write("gitdir: missing\n")
+        self.session("three", [report])
+        self.assertEqual(self.stop("three"), "")
+        self.assertEqual(self.text(), before)
+
+    def test_stop_command_ignores_git_dir(self):
+        self.ignore_cost()
+        other = os.path.join(self.home, "other")
+        subprocess.run(["git", "init", "-q", other], check=True)
+        target = os.path.join(other, ".pact", "chantiers", "x")
+        os.makedirs(target)
+        with open(os.path.join(other, ".gitignore"), "w") as f:
+            f.write(".pact/\n")
+        self.session("one", ["/pact-orchestrator x"])
+        self.assertEqual(self.stop("one", git_env={"GIT_DIR": os.path.join(other, ".git")}), "")
+        self.assertEqual(os.listdir(target), [])
+        self.assertIn(("one", "claude-x-5-10"), self.rows())
+
+    def test_write_refuses_swapped_folder(self):
+        def swap(folder, prices):
+            os.rename(folder, folder + "-original")
+            os.symlink(self.y, folder)
+            return [], set(), {}
+
+        with mock.patch.object(m, "folder_rows", swap):
+            with self.assertRaises(ValueError):
+                m.update_cost_file(self.x, prices=REAL)
+        self.assertEqual(os.listdir(self.y), [])
+
+    def test_handwritten_cost_is_preserved(self):
+        self.ignore_cost()
+        self.session("one", ["Report file: " + self.x + "/report.md"])
+        with open(os.path.join(self.x, "COST.md"), "w") as f:
+            f.write("My budget")
+        self.assertEqual(self.stop("one"), "")
+        self.assertEqual(self.text(), "My budget")
+        r = self.run_metrics("--write", self.x)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("without a generated session table", r.stderr)
+        self.assertEqual(self.text(), "My budget")
+
+    def test_stop_during_write_keeps_newer_calls(self):
+        self.ignore_cost()
+        report = "Report file: " + self.x + "/report.md"
+        self.session("one", [report])
+        scan = m.folder_rows
+
+        def finish_turn(folder, prices):
+            snapshot = scan(folder, prices)
+            # The scan must already own the lock when the final calls arrive.
+            fd = os.open(folder, os.O_RDONLY)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+            self.session("one", [report], models=["claude-x-5-10"] * 2)
+            pending.append(pool.submit(self.stop, "one"))
+            return snapshot
+
+        pending = []
+        with concurrent.futures.ThreadPoolExecutor(1) as pool, mock.patch.object(m, "folder_rows", finish_turn), \
+                mock.patch.object(m, "CLAUDE_PROJECTS", [os.path.dirname(self.claude)]), \
+                mock.patch.object(m, "CODEX_SESSIONS", self.codex), mock.patch("builtins.print"):
+            m.write_cost(self.x, REAL)
+            self.assertEqual(pending[0].result(), "")
+        self.assertEqual(self.rows()[("one", "claude-x-5-10")]["Input"], "2000000")
+
+    def test_stop_stalled_read_leaves_time_for_reminder(self):
+        self.ignore_cost()
+        self.session("one", ["Report file: " + self.x + "/report.md"], models=[NEVER] * 10)
+        os.mkfifo(os.path.join(self.x, "COST.md"))
+        self.assertIn("/pact-handoff", self.stop("one"))
+        self.assertEqual(os.listdir(self.x), ["COST.md"])
+
+    def test_stop_failures_are_independent(self):
+        self.ignore_cost()
+        self.session("one", ["Report file: " + self.x + "/report.md"], models=[NEVER] * 10)
+        fd = os.open(self.x, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self.assertIn("/pact-handoff", self.stop("one"))
+        finally:
+            os.close(fd)
+        self.assertEqual(os.listdir(self.x), [])
+        if os.geteuid():
+            os.chmod(self.x, 0o555)
+            try:
+                self.assertIn("/pact-handoff", self.stop("one"))
+                self.assertEqual(os.listdir(self.x), [])
+            finally:
+                os.chmod(self.x, 0o755)
+        # An invalid cwd breaks the reminder at profile lookup.
+        self.assertEqual(self.stop("one", cwd=["invalid"]), "")
+        self.assertTrue(self.rows())
+
+    def test_stop_outside_git_and_malformed_log(self):
+        folder = os.path.join(self.home, ".pact", "reviews", "r")
+        os.makedirs(folder)
+        self.session("one", ["Report file: " + folder + "/report.md"])
+        self.assertEqual(self.stop("one"), "")
+        before = self.text(folder)
+        with open(os.path.join(self.claude, "one.jsonl"), "w") as f:
+            f.write("not JSON")
+        self.assertEqual(self.stop("one"), "")
+        self.assertEqual(self.text(folder), before)
 
     def test_sources_a_b_c_and_none(self):
         self.session("sa", ["Read ~/pact/roles/dev.md."], [("Write", {"file_path": self.x + "/reports/T1-dev.md"})])

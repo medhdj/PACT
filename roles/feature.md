@@ -34,9 +34,7 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under revie
    `review.md`), then what changed, evidence, deviations, risk level (PROFILE risk zones), open points.
    A later pass adds `## Round <n>`, earlier content untouched. Pull request text in `drafts/`. Wait
    for the human gate.
-8. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
-   to `REPORT.md` (`~/pact/docs/metrics.md`).
-9. Feedback about PACT, if any: `feedback/feature.md`, as `~/pact/templates/FEEDBACK.md` says; list the
+8. Feedback about PACT, if any: `feedback/feature.md`, as `~/pact/templates/FEEDBACK.md` says; list the
    verifiers' and yours in the final message.
 
 ## After the pull request: review comments
@@ -49,7 +47,7 @@ ended. Resume from files, not memory:
    (its link, not its author), your verdict (fix, answer with the reason, or out of scope) and, for
    a fix, the proof the claim holds. Wait for human approval; a comment that grows the scope
    re-opens the spec.
-3. Fix the approved items; commit only as CORE rule 7 and the PROFILE allow. Then run Do steps 5–8 (bugfix: its steps 4–7) on the diff from that base only.
+3. Fix the approved items; commit only as CORE rule 7 and the PROFILE allow. Then run Do steps 5–7 (bugfix: its steps 4–6) on the diff from that base only.
 4. Draft each reply in `drafts/` exactly as it would be posted; posting it is a shared-tool write (CORE rule 7).
 
 ## Don't

@@ -26,8 +26,8 @@ writes would be a guess. The numbers come from the agents' logs, through a comma
 
 | Who | When | What |
 |---|---|---|
-| Orchestrator | Closing a chantier | Runs `pact metrics --project . --chantier <c> --by worktree,role` and pastes the output into `RETRO.md`, without comment |
-| Feature, bugfix, external review | Final report | Runs `pact metrics --session current --by role` and pastes the output into the ticket or review folder |
+| Stop hook | End of each turn | Updates `COST.md` for the session and its sub-agents |
+| Orchestrator | Closing a chantier | Runs `pact metrics --write .pact/chantiers/<c>` once and points to `COST.md` in `RETRO.md` |
 | Lead | Project-wide passes | Compares chantiers and tickets; flags outliers |
 | Human | Reading the retro | Interprets: is the verification worth what it found? |
 
@@ -131,11 +131,23 @@ and task of its nearest ancestor that has one, at any depth. A session that writ
 goes, whole, to the first one it wrote to (the choice does not change as the session goes on); its row
 names the others, where it is not counted.
 
-A new run replaces the rows of the sessions found in the logs and keeps the others, so rows survive their
+At turn end the same `Stop` hook as the session reminder rereads the session and its sub-agents
+in full and updates their rows, even in different folders. In Git it writes only where Git ignores
+`COST.md`, so a committed `.pact/` gets no automatic changes unless that file is ignored.
+Outside Git it writes as usual. Errors are silent. The cost update has five seconds in all,
+including time waiting for the folder lock.
+
+The log may still lack the last messages. An interruption or API error can skip the hook altogether.
+The next completed turn or `--write` catches up, including after a lock timeout. Only `--write`
+reconciles calls copied into a fork or removes stale rows after a session changes folders (run it
+on the old folder too).
+
+`--write` replaces the rows of the sessions found in the logs and keeps the others, so rows survive their
 deleted logs; so does the row of a sub-agent whose ancestor's log is gone before one with a folder is
-found. It locks the folder and replaces the file atomically. It refuses any other folder, a symlink
-anywhere from `.pact` down (one above the project is fine) and a symlinked `COST.md`. `COST.md` holds
-names, times and numbers, never log text.
+found. It locks the folder before scanning and replaces the file atomically. It refuses any other folder,
+a symlink anywhere from `.pact` down (one above the project is fine) and a symlinked `COST.md`.
+Neither writer replaces a non-empty file without the session table. `COST.md` holds names, times and
+numbers, never log text.
 
 ### Readers
 
@@ -208,7 +220,7 @@ PACT: session 8d 8h / $258.96 — run /pact-handoff and start a fresh session
   sub-agents. Age runs from its first to its last record; cost uses the same reader and prices as
   `pact metrics`: `~$` when estimated; calls without a price add nothing, and the line says `partial`, or
   `not priced` when no call has a price. A resumed session's copied history counts in it (it is in its context).
-- It reads only what was written since its last run: running totals per transcript are cached in
+- The reminder reads only what was written since its last run: running totals per transcript are cached in
   `$XDG_CACHE_HOME/pact/sessions/` (default `~/.cache/pact/sessions/`; folder 0700, files 0600), keyed by
   the file, the offset read, the price table and the pricing rule, and saved every 8 MB, so a run cut off by the hook
   timeout still progresses. The cache holds totals, never log text: transcript path, offset, first and
@@ -232,7 +244,7 @@ copy older logs to a local folder if needed. Logs can hold sensitive data: keep 
 - Task names (`T1`) are not in the logs: `COST.md` takes them from report file names; elsewhere, group by
   worktree or branch.
 - `COST.md`: a session that never writes in a work folder and has no report file or chantier command has no
-  row; a session's parent and sub-agents can land in different folders when each writes to its own. A run
+  row; a session's parent and sub-agents can land in different folders when each writes to its own. `--write`
   reads every log (a few seconds).
 - `COST.md` rows keep 6 decimals: the rounding of each row adds up, so a total can differ from
   `pact metrics` by one cent when it is near a rounding boundary.

@@ -20,9 +20,7 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, 
 6. Report in `.pact/tickets/<ticket>/REPORT.md`: the verifiers' verdicts verbatim, then root cause,
    fix, evidence, risk level (PROFILE risk zones). A later pass adds `## Round <n>`, earlier content
    untouched. Pull request text in `drafts/`. Wait for the human gate.
-7. Cost: run `~/pact/bin/pact metrics --session current --by role` and append its output, without comment,
-   to `REPORT.md` (`~/pact/docs/metrics.md`).
-8. Feedback about PACT, if any: `feedback/bugfix.md`, as `~/pact/templates/FEEDBACK.md` says; list the
+7. Feedback about PACT, if any: `feedback/bugfix.md`, as `~/pact/templates/FEEDBACK.md` says; list the
    verifiers' and yours in the final message.
 
 ## Fixing review findings on someone else's change
