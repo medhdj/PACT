@@ -271,5 +271,295 @@ class SessionReminder(unittest.TestCase):
             self.assertEqual((round(cost, 2), shown), (3 * self.per_call, "~$%.2f" % (3 * self.per_call)))
 
 
+def tool_use(n, name, inp, ts="2026-12-20T09:30:00.000Z", cwd="/nowhere"):
+    """A Claude Code assistant line that calls a tool (no usage: not a model call of its own)."""
+    return json.dumps({"type": "assistant", "timestamp": ts, "cwd": cwd, "message": {
+        "id": "tool_%s" % n, "content": [{"type": "tool_use", "name": name, "input": inp}]}}) + "\n"
+
+
+def codex_rollout(path, sid, cwd, prompts=(), patches=(), parent=None, model="gpt-5-codex", execs=()):
+    with open(path, "w") as f:
+        meta = {"id": sid, "cwd": cwd}
+        if parent:
+            meta["parent_thread_id"] = parent
+        f.write(json.dumps({"timestamp": "2026-12-20T10:00:00.000Z", "type": "session_meta", "payload": meta}) + "\n")
+        f.write(json.dumps({"timestamp": "2026-12-20T10:00:00.000Z", "type": "turn_context",
+                            "payload": {"model": model}}) + "\n")
+        for text in prompts:
+            f.write(json.dumps({"timestamp": "2026-12-20T10:00:00.000Z", "type": "response_item", "payload": {
+                "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}) + "\n")
+        codes = ["text(await tools.apply_patch(`*** Begin Patch\n*** Add File: %s\n+x\n*** End Patch`))" % patch
+                 for patch in patches] + list(execs)
+        for code in codes:
+            f.write(json.dumps({"timestamp": "2026-12-20T10:00:01.000Z", "type": "response_item", "payload": {
+                "type": "custom_tool_call", "name": "exec", "input": code}}) + "\n")
+        f.write(json.dumps({"timestamp": "2026-12-20T10:00:02.000Z", "type": "event_msg", "payload": {
+            "type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000, "output_tokens": 10},
+                                            "total_token_usage": {"input_tokens": 1000, "output_tokens": 10}}}}) + "\n")
+
+
+class CostFile(unittest.TestCase):
+    """`pact metrics --write <folder>` (issue #26): attribution of sessions to work folders, COST.md."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="pact-test-cost-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.proj = os.path.realpath(os.path.join(self.home, "proj"))
+        os.makedirs(self.proj)
+        subprocess.run(["git", "init", "-q", self.proj], check=True)
+        self.pact = os.path.join(self.proj, ".pact")
+        self.x = os.path.join(self.pact, "chantiers", "x")
+        self.y = os.path.join(self.pact, "tickets", "y")
+        for d in (self.x, self.y):
+            os.makedirs(d)
+        self.claude = os.path.join(self.home, ".claude", "projects", "-proj")
+        os.makedirs(self.claude)
+        self.codex = os.path.join(self.home, ".codex", "sessions", "2026", "12", "20")
+        os.makedirs(self.codex)
+        self.table = os.path.join(self.home, "prices.json")
+        with open(self.table, "w") as f:
+            json.dump(TABLE, f)
+
+    def session(self, sid, prompts=(), tools=(), models=("claude-x-5-10",), sub_of=None):
+        """A Claude Code transcript; `tools` are (name, input) pairs; `sub_of` makes it a sub-agent."""
+        folder = os.path.join(self.claude, sub_of, "subagents") if sub_of else self.claude
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, sid + ".jsonl"), "w") as f:
+            for text in prompts:
+                f.write(prompt(text).replace('"/nowhere"', json.dumps(self.proj)))
+            for n, (name, inp) in enumerate(tools):
+                f.write(tool_use("%s-%d" % (sid, n), name, inp, cwd=self.proj))
+            for n, model in enumerate(models):
+                f.write(line("%s-%d" % (sid, n), model).replace('"/nowhere"', json.dumps(self.proj)))
+
+    def run_metrics(self, *args):
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home,
+               "CODEX_HOME": os.path.join(self.home, ".codex"), "XDG_CACHE_HOME": os.path.join(self.home, "cache")}
+        return subprocess.run([sys.executable, "-I", METRICS, "--logs", os.path.join(self.home, ".claude"),
+                               "--prices", self.table] + list(args), env=env, capture_output=True, text=True,
+                              timeout=60)
+
+    def write(self, folder=None):
+        r = self.run_metrics("--write", folder or self.x)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def text(self, folder=None):
+        with open(os.path.join(folder or self.x, "COST.md"), encoding="utf-8") as f:
+            return f.read()
+
+    def rows(self, folder=None):
+        return {(r["Session"], r["Model"]): r for r in m.read_rows(os.path.join(folder or self.x, "COST.md"))}
+
+    def test_sources_a_b_c_and_none(self):
+        self.session("sa", ["Read ~/pact/roles/dev.md."], [("Write", {"file_path": self.x + "/reports/T1-dev.md"})])
+        self.session("sb", ["Read ~/pact/roles/reviewer.md.\nReport file: %s/reports/T1-reviewer.md" % self.x])
+        self.session("sc", ["<command-name>/pact-orchestrator</command-name>\n<command-args>x</command-args>"])
+        self.session("none", ["Read ~/pact/roles/dev.md and %s/STATE.md" % self.x],
+                     [("Bash", {"command": "cat > %s/notes.md" % self.x}), ("Read", {"file_path": self.x + "/a"})])
+        out = self.write()
+        self.assertIn("3 sessions from the logs (a 1, b 1, c 1, parent 0), 0 rows kept", out)
+        rows = self.rows()
+        self.assertEqual(sorted(s for s, _ in rows), ["sa", "sb", "sc"])
+        self.assertEqual([rows[("sa", "claude-x-5-10")][k] for k in ("Agent", "Task", "Role", "Cost (USD)")],
+                         ["claude-code", "T1", "dev", "12.00"])
+        self.assertEqual([rows[("sb", "claude-x-5-10")][k] for k in ("Task", "Role")], ["T1", "reviewer"])
+        self.assertEqual([rows[("sc", "claude-x-5-10")][k] for k in ("Task", "Role")], ["—", "orchestrator"])
+        self.assertEqual(rows[("sa", "claude-x-5-10")]["Input"], "1000000")
+        self.assertEqual(rows[("sa", "claude-x-5-10")]["First call (UTC)"], "2026-12-20 10:00")
+        text = self.text()
+        self.assertIn("| Task | dev | orchestrator | reviewer | Total |", text)
+        self.assertIn("| T1 | 12.00 |  | 12.00 | 24.00 |", text)
+        self.assertIn("| **Total** | 12.00 | 12.00 | 12.00 | 36.00 |", text)
+        self.assertNotIn("Read ~/pact", text)
+
+    def test_codex_sources_and_sub_agent(self):
+        codex_rollout(os.path.join(self.codex, "rollout-a-cdx-a.jsonl"), "cdx-a", self.proj,
+                      ["Read ~/pact/roles/dev.md"], [".pact/tickets/y/reports/T9-dev.md"])
+        codex_rollout(os.path.join(self.codex, "rollout-b-cdx-b.jsonl"), "cdx-b", self.proj,
+                      ["Report file: %s/reports/T9-reviewer.md" % self.y])
+        codex_rollout(os.path.join(self.codex, "rollout-c-cdx-c.jsonl"), "cdx-c", self.proj, parent="cdx-a")
+        out = self.write(self.y)
+        self.assertIn("3 sessions from the logs (a 1, b 1, c 0, parent 1)", out)
+        rows = self.rows(self.y)
+        self.assertEqual([rows[("cdx-a", "gpt-5-codex")][k] for k in ("Agent", "Task", "Role", "Cost (USD)")],
+                         ["codex", "T9", "dev", "not priced"])
+        self.assertEqual(rows[("cdx-b", "gpt-5-codex")]["Role"], "reviewer")
+        self.assertEqual(rows[("cdx-c", "gpt-5-codex")]["Task"], "T9")
+        self.assertIn("| **Total** | not priced | not priced |", self.text(self.y))
+
+    def test_claude_sub_agent_takes_its_parent_folder(self):
+        self.session("p1", ["Report file: %s/reports/T3-dev.md" % self.x])
+        self.session("agent-1", ["Check the diff."], sub_of="p1")
+        self.session("agent-2", ["Write the study."], [("Write", {"file_path": self.y + "/s.md"})], sub_of="p1")
+        self.assertIn("(a 0, b 1, c 0, parent 1)", self.write())
+        self.assertEqual(sorted(s for s, _ in self.rows()), ["p1", "p1/agent-1"])
+        self.assertEqual(self.rows()[("p1/agent-1", "claude-x-5-10")]["Task"], "T3")
+
+    def test_several_folders_go_to_the_first(self):
+        self.session("s1", tools=[("Edit", {"file_path": self.y + "/SPEC.md"}),
+                                  ("Write", {"file_path": self.x + "/reports/T1-dev.md"}),
+                                  ("Write", {"file_path": self.x + "/b.md"})])
+        self.write()
+        self.write(self.y)
+        self.assertEqual(self.rows(), {})
+        row = self.rows(self.y)[("s1", "claude-x-5-10")]
+        self.assertEqual((row["Also wrote to"], row["Task"]), ("chantiers/x", "—"))
+
+    def test_second_run_changes_nothing_and_rows_survive_their_logs(self):
+        self.session("s1", tools=[("Write", {"file_path": self.x + "/reports/T1-dev.md"})])
+        self.session("s2", tools=[("Write", {"file_path": self.x + "/reports/T2-dev.md"})], models=["gpt-5-codex"])
+        self.write()
+        first = self.text()
+        self.write()
+        self.assertEqual(self.text(), first)
+        os.remove(os.path.join(self.claude, "s1.jsonl"))
+        self.assertIn("1 rows kept", self.write())
+        self.assertEqual(self.text(), first)
+        self.assertIn("| T2 | not priced | not priced |", first)
+        self.assertIn("| **Total** | 12.00 partial | 12.00 partial |", first)
+
+    def test_parallel_writers_lose_no_row(self):
+        code = ("import importlib.machinery,importlib.util,sys\n"
+                "l=importlib.machinery.SourceFileLoader('pm',sys.argv[1]);mod=importlib.util.module_from_spec("
+                "importlib.util.spec_from_loader('pm',l));l.exec_module(mod)\n"
+                "for i in range(20):\n"
+                "  s='%s-%d'%(sys.argv[3],i)\n"
+                "  r=dict(zip(mod.SESSION_COLS,[s,'claude-code','T1','dev','m','t','t','1','0','0','0','1','1.00','—']))\n"
+                "  mod.update_cost_file(sys.argv[2],[r],{s})\n")
+        procs = [subprocess.Popen([sys.executable, "-I", "-c", code, METRICS, self.x, "w%d" % n]) for n in range(4)]
+        self.assertEqual([p.wait(timeout=60) for p in procs], [0] * 4)
+        self.assertEqual(len(self.rows()), 80)
+        self.assertEqual(os.listdir(self.x), ["COST.md"])
+
+    def test_refused_folders(self):
+        link = os.path.join(self.pact, "chantiers", "link")
+        os.symlink(self.home, link)
+        outside = os.path.join(self.pact, "chantiers", "z")
+        os.makedirs(outside)
+        target = os.path.join(self.home, "elsewhere.md")
+        os.symlink(target, os.path.join(outside, "COST.md"))
+        for folder in (self.pact, os.path.join(self.pact, "chantiers"), self.proj, link,
+                       os.path.join(self.pact, "notes", "x"), outside):
+            r = self.run_metrics("--write", folder)
+            self.assertEqual(r.returncode, 1, folder)
+            self.assertIn("pact metrics:", r.stderr)
+        self.assertFalse(os.path.lexists(target))
+        self.assertEqual(os.listdir(outside), ["COST.md"])
+        self.assertEqual(self.run_metrics("--write", self.x, "--json").returncode, 1)
+
+    def test_intermediate_symlink_refused_and_symlink_above_allowed(self):
+        other = os.path.join(self.home, "other", ".pact", "chantiers", "z")
+        os.makedirs(other)
+        alias = os.path.join(self.home, "alias", ".pact")
+        os.makedirs(alias)
+        os.symlink(os.path.dirname(other), os.path.join(alias, "chantiers"))
+        r = self.run_metrics("--write", os.path.join(alias, "chantiers", "z"))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(os.listdir(other), [])
+        os.symlink(os.path.join(self.home, "other", ".pact"), os.path.join(self.home, "alias2"))
+        self.assertEqual(self.run_metrics("--write", os.path.join(self.home, "alias2", "chantiers", "z")).returncode, 1)
+        above = os.path.join(self.home, "above")
+        os.symlink(self.proj, above)
+        self.session("s1", tools=[("Write", {"file_path": self.x + "/reports/T1-dev.md"})])
+        self.assertIn("1 sessions from the logs", self.write(os.path.join(above, ".pact", "chantiers", "x")))
+        self.assertEqual(list(self.rows()), [("s1", "claude-x-5-10")])
+
+    def test_fractional_costs_add_up_to_the_cent(self):
+        for n in range(3):  # 2000 input tokens at $2 per million: $0.004 each, $0.012 in all
+            with open(os.path.join(self.claude, "f%d.jsonl" % n), "w") as f:
+                f.write(tool_use("f%d" % n, "Write", {"file_path": self.x + "/reports/T1-dev.md"}, cwd=self.proj))
+                f.write(line("f%d" % n, "claude-x-5-10", out=0).replace('"/nowhere"', json.dumps(self.proj))
+                        .replace('"input_tokens": 1000000', '"input_tokens": 2000'))
+        self.write()
+        self.assertEqual(self.rows()[("f0", "claude-x-5-10")]["Cost (USD)"], "0.004")
+        ref = json.loads(self.run_metrics("--by", "agent", "--json").stdout)["cost"]
+        self.assertEqual(("%.2f" % ref, ref), ("0.01", 0.012))
+        self.assertIn("| **Total** | 0.01 | 0.01 |", self.text())
+        os.remove(os.path.join(self.claude, "f0.jsonl"))
+        self.assertIn("1 rows kept", self.write())
+        self.assertIn("| **Total** | 0.01 | 0.01 |", self.text())
+
+    def test_codex_exec_counts_only_real_apply_patch(self):
+        shell = ("text(await tools.exec_command({cmd: \"printf '*** Begin Patch\\n*** Add File: %s/a.md\\n'\"}))"
+                 % self.x)
+        real = ("const patch = \"*** Begin Patch\\n*** Add File: %s/reports/T5-dev.md\\n+x\\n*** End Patch\";\n"
+                "text(await tools.apply_patch(patch))" % self.y)
+        codex_rollout(os.path.join(self.codex, "rollout-a-cdx-s.jsonl"), "cdx-s", self.proj, execs=[shell])
+        codex_rollout(os.path.join(self.codex, "rollout-b-cdx-r.jsonl"), "cdx-r", self.proj, execs=[shell, real])
+        self.write()
+        self.assertEqual(self.rows(), {})
+        self.write(self.y)
+        self.assertEqual(self.rows(self.y)[("cdx-r", "gpt-5-codex")]["Task"], "T5")
+
+    def test_codex_printed_call_and_patch_through_a_variable(self):
+        """A call through a variable reads every patch header before it (round 3): a reassigned variable gives its
+        first header's folder and names the other; an arrow parameter or a property write in between changes nothing."""
+        printed = ("text(await tools.exec_command({cmd: \"echo 'tools.apply_patch(*** Begin Patch\\n*** Add File: "
+                   "%s/a.md\\n*** End Patch)'\"}))" % self.y)
+        reassigned = ("let p = \"*** Begin Patch\\n*** Add File: %s/a.md\\n+x\\n*** End Patch\";\n"
+                      "p = \"*** Begin Patch\\n*** Add File: %s/b.md\\n+x\\n*** End Patch\";\n"
+                      "text(await tools.apply_patch(p))" % (self.y, self.x))
+        patch = "const p = \"*** Begin Patch\\n*** Add File: %s/reports/T8-dev.md\\n+x\\n*** End Patch\";\n" % self.x
+        arrow = patch + "const f = p => p;\ntext(await tools.apply_patch(p))"
+        prop = patch + "const obj = {}; obj.p = 5;\ntext(await tools.apply_patch(p))"
+        codex_rollout(os.path.join(self.codex, "rollout-a-cdx-p.jsonl"), "cdx-p", self.proj, execs=[printed])
+        codex_rollout(os.path.join(self.codex, "rollout-b-cdx-v.jsonl"), "cdx-v", self.proj, execs=[reassigned])
+        codex_rollout(os.path.join(self.codex, "rollout-c-cdx-a.jsonl"), "cdx-a", self.proj, execs=[arrow])
+        codex_rollout(os.path.join(self.codex, "rollout-d-cdx-o.jsonl"), "cdx-o", self.proj, execs=[prop])
+        self.write()
+        self.assertEqual(sorted(s for s, _ in self.rows()), ["cdx-a", "cdx-o"])
+        self.assertEqual(self.rows()[("cdx-a", "gpt-5-codex")]["Task"], "T8")
+        self.write(self.y)
+        self.assertEqual(sorted(s for s, _ in self.rows(self.y)), ["cdx-v"])
+        self.assertEqual(self.rows(self.y)[("cdx-v", "gpt-5-codex")]["Also wrote to"], "chantiers/x")
+
+    def test_three_generations_any_order(self):
+        # The grandchild's rollout is the oldest file: scanned first.
+        codex_rollout(os.path.join(self.codex, "rollout-1-g.jsonl"), "cdx-g", self.proj, parent="cdx-c")
+        codex_rollout(os.path.join(self.codex, "rollout-2-c.jsonl"), "cdx-c", self.proj, parent="cdx-r")
+        codex_rollout(os.path.join(self.codex, "rollout-3-r.jsonl"), "cdx-r", self.proj,
+                      ["<command-name>/pact-orchestrator</command-name> <command-args>x</command-args>"])
+        codex_rollout(os.path.join(self.codex, "rollout-4-loop.jsonl"), "cdx-l1", self.proj, parent="cdx-l2")
+        codex_rollout(os.path.join(self.codex, "rollout-5-loop.jsonl"), "cdx-l2", self.proj, parent="cdx-l1")
+        self.assertIn("3 sessions from the logs (a 0, b 0, c 1, parent 2)", self.write())
+        self.assertEqual(sorted(s for s, _ in self.rows()), ["cdx-c", "cdx-g", "cdx-r"])
+
+    def test_parent_log_gone_keeps_the_sub_agent_row(self):
+        parent = os.path.join(self.codex, "rollout-1-p.jsonl")
+        codex_rollout(parent, "cdx-p", self.proj, ["Report file: %s/reports/T7-dev.md" % self.x])
+        codex_rollout(os.path.join(self.codex, "rollout-2-k.jsonl"), "cdx-k", self.proj, parent="cdx-p")
+        self.session("s1", tools=[("Write", {"file_path": self.x + "/reports/T1-dev.md"})])
+        self.write()
+        first = self.text()
+        self.assertEqual(sorted(s for s, _ in self.rows()), ["cdx-k", "cdx-p", "s1"])
+        os.remove(parent)
+        self.assertIn("2 rows kept", self.write())
+        self.assertEqual(self.text(), first)
+        self.session("s1", tools=[("Write", {"file_path": self.y + "/a.md"})])  # now known to work elsewhere
+        self.write()
+        self.assertEqual(sorted(s for s, _ in self.rows()), ["cdx-k", "cdx-p"])
+
+    def test_write_refuses_by(self):
+        for by in ("role", ""):
+            r = self.run_metrics("--write", self.x, "--by", by)
+            self.assertEqual(r.returncode, 1, by)
+            self.assertIn("--write takes only", r.stderr)
+            self.assertEqual(os.listdir(self.x), [])
+
+    def test_totals_equal_pact_metrics(self):
+        self.session("s1", tools=[("Write", {"file_path": self.x + "/reports/T1-dev.md"})],
+                     models=["claude-x-5-10", "claude-x-5-11", "gpt-5-codex"])
+        self.session("agent-1", ["Review."], sub_of="s1", models=["claude-y-4-5"])
+        self.write()
+        rows = self.rows().values()
+        r = self.run_metrics("--by", "session", "--json")
+        ref = json.loads(r.stdout)
+        self.assertAlmostEqual(sum(m.cost_parts(x["Cost (USD)"])[0] for x in rows), ref["cost"])
+        self.assertEqual(sum(int(x["Output"]) for x in rows), ref["output"])
+        self.assertEqual(sum(int(x["Input"]) + int(x["Cache write 5m"]) + int(x["Cache write 1h"]) for x in rows),
+                         ref["new_input"])
+
+
 if __name__ == "__main__":
     unittest.main()
