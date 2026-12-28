@@ -2,6 +2,16 @@
 
 Changes made before this repository was re-created cite pull request and issue numbers of the former, non-public repository.
 
+## [2.2.0](https://github.com/medhdj/PACT/compare/v2.1.1...v2.2.0) (2026-12-28)
+
+
+### Features
+
+* agents leave feedback about PACT ([#56](https://github.com/medhdj/PACT/issues/56)) ([f74b44f](https://github.com/medhdj/PACT/commit/f74b44f27174702e42593be35b43b12aca714d7e))
+* keep COST.md up to date at each turn end ([#60](https://github.com/medhdj/PACT/issues/60)) ([a2e06d4](https://github.com/medhdj/PACT/commit/a2e06d477ed7fba18e5579d77a99e6fe7adcc45a))
+* one name and one place for each work file ([#52](https://github.com/medhdj/PACT/issues/52)) ([f3a6b24](https://github.com/medhdj/PACT/commit/f3a6b2448cedc4cee936e413cd1bda3257b04777))
+* write the cost of a work folder to COST.md ([#58](https://github.com/medhdj/PACT/issues/58)) ([2c662f8](https://github.com/medhdj/PACT/commit/2c662f866f603c5e6de85f6ccb0adeb49d39f72b))
+
 ## [2.1.1](https://github.com/medhdj/PACT/compare/v2.1.0...v2.1.1) (2026-12-26)
 
 
