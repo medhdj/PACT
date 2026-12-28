@@ -28,10 +28,10 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the change is under revie
 5. Prove it: run the acceptance commands and the relevant PROFILE proof commands; keep the output.
    Keep command output short: once you know where to look, read the lines you need rather than
    whole files; keep build and test output to the result line and the failures.
-6. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
-   fresh contexts, in parallel, paths only). Fix or answer every item of the merged list.
-7. Report in `.pact/tickets/<ticket>/REPORT.md`: the verifiers' verdicts verbatim (`conformity.md`,
-   `review.md`), then what changed, evidence, deviations, risk level (PROFILE risk zones), open points.
+6. **Independent verification:** follow `~/pact/roles/verification.md`. Fix or answer every item
+   of the merged list.
+7. Report in `.pact/tickets/<ticket>/REPORT.md`: the verifiers' verdicts verbatim (`review.md`, and
+   `review-2.md` if any), then what changed, evidence, deviations, risk level, open points.
    A later pass adds `## Round <n>`, earlier content untouched. Pull request text in `drafts/`. Wait
    for the human gate.
 8. Feedback about PACT, if any: `feedback/feature.md`, as `~/pact/templates/FEEDBACK.md` says; list the

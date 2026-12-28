@@ -90,7 +90,7 @@ Because the lookup goes through the main checkout, every worktree of the reposit
 | **orchestrator** | Run a chantier: plan, launch workers, merge verifier reports, report | No |
 | **dev** | Implement one task with proof | Yes |
 | **conformity** | Check a change against its spec (criteria, scope) and re-run its proofs, fresh context | No |
-| **reviewer** | Review a diff with fresh context, read-only; also PRs and patches from others | No |
+| **reviewer** | Review a diff with fresh context; as the main verifier, also checks conformity and re-runs the proofs; also PRs and patches from others | No |
 | **feature** | Deliver one small feature ticket: approved mini-spec, code with tests, review | Yes |
 | **bugfix** | Fix one bug: failing test first, smallest fix, review | Yes |
 | **lead** | Short-lived project-wide view; knowledge gardening | No |

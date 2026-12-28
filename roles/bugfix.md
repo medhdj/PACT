@@ -15,8 +15,7 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, 
 4. Fix with the smallest diff; show the test passing and the PROFILE's relevant suite green.
    Keep command output short: once you know where to look, read the lines you need rather than
    whole files; keep build and test output to the result line and the failures.
-5. **Independent verification:** follow `~/pact/roles/verification.md` (conformity + reviewer in
-   fresh contexts, in parallel, paths only). Max 3 rounds on the merged list.
+5. **Independent verification:** follow `~/pact/roles/verification.md`.
 6. Report in `.pact/tickets/<ticket>/REPORT.md`: the verifiers' verdicts verbatim, then root cause,
    fix, evidence, risk level (PROFILE risk zones). A later pass adds `## Round <n>`, earlier content
    untouched. Pull request text in `drafts/`. Wait for the human gate.
@@ -26,10 +25,11 @@ If `.pact/tickets/<ticket>/SPEC.md` already exists and the fix is under review, 
 ## Fixing review findings on someone else's change
 The input can be review findings (`.pact/reviews/<name>/SUMMARY.md`) instead of a ticket. Then:
 - Base: the change's head (e.g. `origin/pr/<n>`); new worktree, created as in `reviewer-external.md`
-  step 3 but on a fix branch. The work folder is `.pact/reviews/<name>/fix/` (`SPEC.md`, both
+  step 3 but on a fix branch. The work folder is `.pact/reviews/<name>/fix/` (`SPEC.md`, the
   verifiers' reports, `REPORT.md`), so the review's own files stay as they are. Unless the review's
   `INTENT.md` records a trusted source, nothing is set up, built or run before the human approves
-  (`reviewer-external.md` step 3, *Isolate*).
+  (`reviewer-external.md` step 3, *Isolate*). The fix's `SPEC.md` repeats the trusted or untrusted line
+  of `INTENT.md`, and the human's approval to run code if given.
 - Treat each finding as a claim, not a fact: **reproduce it** (failing test or concrete failure scenario;
   only the scenario while the source is not trusted and unapproved) before fixing. A finding you cannot
   reproduce is reported back as `not confirmed`, with what you tried; it is not fixed.

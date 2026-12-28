@@ -10,7 +10,7 @@
 ├── docs/                       this documentation
 ├── roles/                      role playbooks
 │   ├── study.md  orchestrator.md  dev.md  conformity.md  reviewer.md  reviewer-external.md
-│   ├── verification.md         procedure: conformity ∥ reviewer when there is no orchestrator
+│   ├── verification.md         procedure: verifiers by risk, for every change
 │   └── feature.md bugfix.md lead.md handoff.md setup.md
 ├── adapters/                   orchestration tools: contract, orca.md, manual.md; agent price tables
 ├── templates/                  copied by `pact init` and `pact new-chantier`
@@ -28,21 +28,21 @@
 │   ├── STATE.md  LOG.md  HANDOFF.md  RETRO.md  COST.md
 │   ├── STUDY.md                          several studies: studies/<topic>.md
 │   ├── TASKS.md                          the task table: order, dependencies, status
-│   ├── specs/<task>.md                   what to do; the dev and both verifiers read the same file
-│   ├── reports/<task>-<role>.md          dev, conformity, reviewer: evidence and findings
+│   ├── specs/<task>.md                   what to do; the dev and the verifiers read the same file
+│   ├── reports/<task>-<role>.md          dev, reviewer, second-reviewer: evidence and findings
 │   ├── feedback/<task>-<role>.md         about PACT itself, only when there is something to report
 │   └── drafts/                           texts to publish: pull request
 ├── tickets/<ticket>/                     feature and bugfix
 │   ├── SPEC.md                           what to do, nothing else
-│   ├── conformity.md  review.md
+│   ├── review.md  review-2.md
 │   ├── REPORT.md                         outcome, evidence, deviations, open points
 │   ├── COST.md
 │   ├── feedback/<role>.md
 │   └── drafts/                           pull request text, replies to review comments
 └── reviews/<pr-or-patch>/                external review
     ├── INTENT.md  conformity.md  review.md  SUMMARY.md  COST.md  feedback/<role>.md
-    └── fix/                              when fixing the findings (bugfix): SPEC.md conformity.md
-                                          review.md REPORT.md feedback/<role>.md, patches
+    └── fix/                              when fixing the findings (bugfix): SPEC.md review.md
+                                          review-2.md REPORT.md feedback/<role>.md, patches
 ```
 
 A later verification round goes in the same report, under `## Round <n>`. `drafts/`, `feedback/` and
@@ -61,7 +61,7 @@ the other optional files are created when needed; other files stay allowed.
 | `STATE.md` | Orchestrator / handoff | Orchestrator, lead, human | Current truth of a chantier |
 | `LOG.md` | Orchestrator / handoff | Human, when needed | Dated session notes, appended, not read at boot |
 | `TASKS.md` | Orchestrator | Orchestrator, human | Task table: dependencies, waves, status |
-| `specs/<task>.md` | Orchestrator | Dev, conformity, reviewer | One task's spec, from `templates/SPEC.md` |
+| `specs/<task>.md` | Orchestrator | Dev, verifiers | One task's spec, from `templates/SPEC.md` |
 | `HANDOFF.md` | Study / handoff | Executor of the chantier | Everything needed to execute without the study conversation |
 | `RETRO.md` | Orchestrator | Human, lead | Metrics and candidate knowledge at the end of a chantier |
 | `reports/*.md` | Workers | Orchestrator, human | Evidence of each task and review |
@@ -112,15 +112,15 @@ What a human starts. Everything else is launched by these.
 |---|---|---|
 | Fill a project's profile after `pact init` | `/pact-setup` | — |
 | Investigate a question, prepare a change | `/pact-study <topic>` | — (writes `HANDOFF.md` for the executor) |
-| Run an epic, a migration, a multi-task feature | `/pact-orchestrator <chantier>` | dev, conformity, reviewer workers |
-| Deliver a small feature ticket (one task) | `/pact-feature <ticket>` | conformity + reviewer |
-| Fix a bug | `/pact-bugfix <ticket or description>` | conformity + reviewer |
+| Run an epic, a migration, a multi-task feature | `/pact-orchestrator <chantier>` | dev and reviewer workers |
+| Deliver a small feature ticket (one task) | `/pact-feature <ticket>` | reviewer (+ a second one for a risk zone) |
+| Fix a bug | `/pact-bugfix <ticket or description>` | reviewer (+ a second one for a risk zone) |
 | Review a diff, a PR or a patch | `/pact-reviewer <what, PR URL or patch>` | conformity (unless "review only") |
 | Project-wide view, knowledge gardening | `/pact-lead <question>` | — |
 | Replace a long or compacted session | `/pact-handoff <chantier>` | — |
 
-Internal roles, never started by hand: **dev** (orchestrator workers) and **conformity** (all
-verifications). Internal procedures: `roles/verification.md`, `roles/reviewer-external.md`.
+Internal roles, never started by hand: **dev** (orchestrator workers) and **conformity** (reviews started
+by the human). Internal procedures: `roles/verification.md`, `roles/reviewer-external.md`.
 With an agent that has no `/pact-…` commands: *"Read ~/pact/roles/<role>.md and follow it."*
 
 The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doctor`) sets things up; see
@@ -134,7 +134,7 @@ The helper (`pact install`, `init`, `new-chantier`, `link`, `permissions`, `doct
 | study | `/pact-study <topic>` | A question | Study + `HANDOFF.md` | No |
 | orchestrator | `/pact-orchestrator <chantier>` | Chantier folder | `TASKS.md`, `specs/`, `STATE.md`, `RETRO.md`, reports | No |
 | dev | internal (launched by orchestrator) | A task spec | Code + report | Yes |
-| conformity | internal (launched by orchestrator, feature, bugfix, reviewer) | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
+| conformity | internal (launched by reviewer) | Spec file + worktree + base | Verdict per criterion, scope, re-run proofs | No |
 | reviewer | `/pact-reviewer <what>` | A diff + intent, or a PR URL / patch file (see `reviewer-external.md`) | Findings report (external: `.pact/reviews/<name>/`, draft comments) | No |
 | feature | `/pact-feature <ticket>` | A small feature ticket | Mini-spec, code + tests, report | Yes |
 | bugfix | `/pact-bugfix <bug>` | A bug | Failing test, fix, report | Yes |
@@ -162,7 +162,7 @@ and the roles reference `~/pact` directly, so keep PACT there for normal use.
 | Limit | Default | Where to change |
 |---|---|---|
 | Parallel workers | First wave 1–2, then 3 | Profile: `Max parallel workers` |
-| Rounds on the merged fix list before escalation | 3 | `roles/orchestrator.md`, `roles/verification.md` |
+| Rounds on the merged fix list before escalation | 3 | `roles/verification.md` |
 | Review rounds before "reconsider the approach" | 3 | `roles/reviewer.md` |
 | Nits per review | 3 | `roles/reviewer.md`, `knowledge/review.md` |
 | Profile length | One screen | — |

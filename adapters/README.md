@@ -12,7 +12,7 @@ for that capability only.
 
 | # | Capability | What PACT needs |
 |---|---|---|
-| 1 | **Launch** | Start a worker with a PACT spec: in a new worktree (dev task) or in an existing one (verifiers, conformity and reviewer, in the dev's worktree; single task in the current one). |
+| 1 | **Launch** | Start a worker with a PACT spec: in a new worktree (dev task) or in an existing one (verifiers, as `roles/verification.md` says, in the dev's worktree; single task in the current one). |
 | 2 | **Completion** | Know when a worker is done, whether it succeeded, and where its report file is. |
 | 3 | **Questions** | Let a blocked worker ask the orchestrator and wait for the answer. |
 | 4 | **Observe** | At boot, list what is running or finished for this chantier, to reconcile `STATE.md`. |

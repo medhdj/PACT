@@ -72,13 +72,13 @@ profiles with `templates/PROFILE.md` if the template gained new sections.
 **The orchestrator's summary at boot is wrong.**
 Fix `STATE.md`, not just the chat. The file is the memory; the next session will read it.
 
-**Why two verifiers instead of one reviewer?**
-They answer different questions: *does it do what was asked* (conformity) and *is it correct*
-(review). One agent with both jobs lets one crowd out the other, and the author checking its own
-conformity is too lenient. They run in parallel, so it costs no time; only conformity runs builds.
-For a trivial change outside risk zones, the agent may propose a single verifier; you decide.
-You never launch conformity yourself: the orchestrator, `/pact-feature`, `/pact-bugfix` and
-`/pact-reviewer` do it.
+**Why one verifier, and two for a risk zone?**
+A fresh verifier answers both questions: *does it do what was asked* (conformity, proofs re-run)
+and *is it correct* (review); the author checking its own conformity is too lenient. A change that
+touches a PROFILE risk zone adds an independent reviewer in parallel, on another model when one is
+available, so a blind spot of one is less likely to pass both. You can raise the level; an agent
+never lowers it ([`roles/verification.md`](../roles/verification.md)). You never launch a verifier
+yourself: the orchestrator, `/pact-feature`, `/pact-bugfix` and `/pact-reviewer` do it.
 
 **An agent worked around a missing credential or a broken build instead of stopping.**
 That breaks a core rule: a required step that cannot be done means stop and ask; a degraded path
