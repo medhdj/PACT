@@ -1065,7 +1065,21 @@ def session_reminder():
             sys.stderr = stderr
         if not files:
             return
-        age, cost, shown = m.session_usage(files, "codex" if AGENT == "codex" else "claude")
+
+        def stop_cost(signum, frame):
+            raise RuntimeError("cost update timed out")
+
+        try:
+            handler = signal.signal(signal.SIGALRM, stop_cost)
+            timer = signal.setitimer(signal.ITIMER_REAL, 5)
+            try:
+                m.update_session_cost(AGENT, inp.get("session_id"), files)
+            finally:
+                signal.setitimer(signal.ITIMER_REAL, *timer)
+                signal.signal(signal.SIGALRM, handler)
+        except (Exception, SystemExit):
+            pass
+        age, cost, shown = m.session_usage(files, AGENT)
         prof = load_profile(inp.get("cwd") or os.getcwd())
         hours = prof.reminder_hours if prof else REMINDER_HOURS
         limit = prof.reminder_cost if prof else REMINDER_COST
