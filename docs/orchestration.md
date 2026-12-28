@@ -27,14 +27,14 @@ Human ─▶ orchestrator session (role: orchestrator)
            │◀── question ("ask, don't guess") ◀───────────────────────┤ writes report file
            │◀── completion + report file ◀────────────────────────────┘
            │
-           ├─▶ launches, in parallel, in the dev's worktree (fresh sessions, paths only):
-           │     CONFORMITY worker: criteria, scope, re-runs the proofs (the only one that builds)
-           │     REVIEWER worker:   bugs, regressions, security (read-only, runs nothing)
-           │◀── two reports
+           ├─▶ launches, in the dev's worktree (fresh sessions, paths only):
+           │     REVIEWER worker:   criteria, scope, re-runs the proofs, bugs, regressions, security
+           │     + if a risk zone is touched, in parallel, a second REVIEWER (read-only, runs nothing)
+           │◀── one report each
            │
            ├─ reads diff --stat + reports (full diff if risk zone, hot file or not conform)
-           ├─ triage → ONE merged fix list → the SAME dev worker → re-verify the new diff
-           │     (max 3 rounds; a conformity ↔ reviewer conflict goes to the human)
+           ├─ triage → ONE merged fix list → the SAME dev worker → re-verify the fixes
+           │     (max 3 rounds; a finding that questions the spec goes to the human)
            │
            ├─ human gate (approve commit)
            └─ STATE.md updated
@@ -43,7 +43,7 @@ Human ─▶ orchestrator session (role: orchestrator)
 ## The PACT task spec
 
 Each task has one self-contained spec, `specs/<task>.md` in the chantier folder (from
-`templates/SPEC.md`): the dev and both verifiers read the same file. Each worker's launch prompt names
+`templates/SPEC.md`): the dev and the verifiers read the same file. Each worker's launch prompt names
 its role file, the spec's absolute path and its report file, because a worker may be any agent,
 configured or not:
 
@@ -102,8 +102,7 @@ Practical notes:
 
 - The orchestrator must run in an Orca session, terminal or chat. Check with `orca status --json`:
   orchestration available and a `caller.orcaSessionId`.
-- Git does not allow the same branch checked out in two worktrees. The verifiers (conformity and
-  reviewer) do not need their own worktree: they run in new sessions in the dev's worktree. Separation comes from the fresh
+- Git does not allow the same branch checked out in two worktrees. The verifiers do not need their own worktree: they run in new sessions in the dev's worktree. Separation comes from the fresh
   session, not from a separate folder.
 - Parallel worktrees each run their own builds; plan the machine's capacity (`Max parallel workers`
   in the profile).
@@ -124,9 +123,8 @@ file). You:
 1. create a worktree on its own branch for the task;
 2. open a new agent session there and paste the dev prompt;
 3. when the worker finishes, tell the orchestrator where the report file is;
-4. open new sessions in the same worktree for the conformity verifier and the reviewer, and paste
-   their prompts (one after the other if their builds would collide);
-5. relay both reports.
+4. open a new session in the same worktree for each verifier prompt, and paste it;
+5. relay the reports.
 
 Slower, but the method and the files are identical, so you can switch to a tool later without
 changing anything else.

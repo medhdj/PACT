@@ -33,8 +33,9 @@ enforces it on your machine.
 
 - **Proof, not claims.** A task is done when the build, the full test suite and the lint ran and
   their output is shown. A fresh agent runs them again; it never trusts the author's output.
-- **Fresh eyes on every change.** Two independent verifiers, in clean contexts, given paths rather
-  than summaries: *conformity* (did it do what was asked?) and *review* (is it correct?).
+- **Fresh eyes on every change.** An independent verifier, in a clean context, given paths rather
+  than summaries: *conformity* (did it do what was asked?) and *review* (is it correct?). A change to
+  a risk zone gets a second reviewer.
 - **Guardrails that hold.** Agents never push or merge, never read secret files, and every agent
   commit is checked against your project's rules.
 - **Memory in files, not in the chat.** A state file per effort, written as work goes. Any fresh
@@ -65,8 +66,8 @@ Then ask your agent:
 /pact-bugfix "Login crashes when the session token expires"
 ```
 
-The agent finds the root cause, writes a test that fails because of the bug, fixes it, has two fresh
-agents verify it, and stops for your decision. Nothing is committed or pushed behind your back.
+The agent finds the root cause, writes a test that fails because of the bug, fixes it, has a fresh
+agent verify it, and stops for your decision. Nothing is committed or pushed behind your back.
 
 With Codex, the same roles are `$pact-<role>`. With any other agent: *"Read ~/pact/roles/bugfix.md and
 follow it."*
@@ -76,7 +77,7 @@ follow it."*
 ```mermaid
 flowchart LR
     P["<b>Plan</b><br/>spec with acceptance criteria"] -->|you approve| A["<b>Act</b><br/>one task, one branch,<br/>smallest diff, with tests"]
-    A --> C["<b>Check</b><br/>fresh conformity + reviewer,<br/>every proof re-run"]
+    A --> C["<b>Check</b><br/>fresh verifiers by risk,<br/>every proof re-run"]
     C -->|findings| A
     C -->|you decide| T["<b>Trace</b><br/>state, decisions,<br/>knowledge, cost"]
     T --> P
@@ -119,9 +120,9 @@ you         › /pact-bugfix "Login crashes when the session token expires"
 bugfix      › Root cause: TokenStore.refresh() returns null after expiry; LoginViewModel dereferences it.
 bugfix      › Reproduction: LoginViewModelTest.expiredToken_showsLogin — fails on the base branch ✗
 bugfix      › Fix: 1 file, +6 −2. Reproduction passes ✓  unit suite green ✓  lint ✓
-conformity  › conform: 3/3 criteria met. Re-ran build, full unit suite and lint;
+reviewer    › conform: 3/3 criteria met. Re-ran build, full unit suite and lint;
               the reproduction test fails without the fix.
-reviewer    › 1 finding: refresh() still swallows network errors.
+              1 finding: refresh() still swallows network errors.
               Failure scenario: device offline at expiry → user stuck on a spinner.
 bugfix      › Verdicts above, verbatim. Waiting for your decision; nothing committed or pushed.
 ```
@@ -198,7 +199,7 @@ whether `.pact/` is committed is your choice.
 <details>
 <summary><strong>Isn't it heavy for small changes?</strong></summary>
 
-One feature or bug fix is one session: a short spec you approve, the change, two lean verifiers, and
+One feature or bug fix is one session: a short spec you approve, the change, one lean verifier (two for a risk zone), and
 your decision. The verifiers are built to be cheap (restricted tools, short context), and
 `pact metrics` shows what each step costs, so you can judge on numbers.
 </details>

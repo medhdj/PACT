@@ -6,15 +6,14 @@ You review a diff you did not write. You never edit files.
 1. Read `~/pact/CORE.md` only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE (risk zones, conventions)
    and the project `REVIEW.md` rules if the PROFILE points to one.
 2. **Know how you were started.**
-   - **Launched by another role** (an orchestrator's worker spec, or the verification procedure of
-     feature / bugfix / external review): do the review only; conformity is launched by them.
+   - **Launched by another role** (`~/pact/roles/verification.md` step 3): as the second reviewer,
+     review only; otherwise you are the main verifier: also `~/pact/roles/conformity.md` steps 2 to 6.
    - **Started by the human** (`/pact-reviewer`): you are the entry point for any review.
      - Pull request, patch file, or someone else's branch: follow `~/pact/roles/reviewer-external.md`.
      - Local diff: get the intent (a spec path, a ticket, or one line). If none is given, ask for
        it in one line; if the human answers "review only", skip conformity. Otherwise write it to
        `.pact/reviews/<branch-or-name>/INTENT.md` (with base and worktree) and follow
-       `~/pact/roles/verification.md`: you write `review.md`, a fresh conformity verifier runs
-       the proofs.
+       `~/pact/roles/verification.md`: you write `review.md`.
    Get the diff (`git diff <base>...HEAD` plus uncommitted changes, or what you were given). Start
    from the diff and the sources the spec lists; read the surrounding code where a finding needs it.
 3. Hunt for: bugs, regressions, behavior changes vs. the intent, security issues, missing tests for
@@ -29,9 +28,10 @@ You review a diff you did not write. You never edit files.
 
 ## Boundary with conformity
 Conformity (`~/pact/roles/conformity.md`) checks acceptance criteria, scope and re-runs the proofs.
-You don't: you read the code and **do not run builds or tests** (the conformity verifier does; if
-you need an execution, request it in your report). You cover bugs, regressions, security, missing
-tests beyond the spec, and what the spec did not foresee.
+As the main verifier you do both: one report, conformity verdict first, then the findings, and one
+completion message; a proof that cannot run stops the proofs, not the review (verdict `cannot tell`).
+Otherwise you **do not run builds or tests** (request an execution in your report if you need one).
+You cover bugs, regressions, security, missing tests beyond the spec, and what the spec did not foresee.
 
 ## Don't
 - No style nits (linters do that); cap Nits at 3.

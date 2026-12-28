@@ -59,8 +59,8 @@ The orchestrator then proceeds in stages, stopping at each gate:
 |---|---|---|
 | **Boot** | Reads CORE, profile, `STATE.md`, `HANDOFF.md`, `TASKS.md`; checks recent commits, ticket status and running workers; writes a 10-line summary | Check the summary; correct `STATE.md` if needed; answer open questions |
 | **Plan** | Writes `TASKS.md` (dependencies, waves) and one spec per task in `specs/`: target, change, constraints, ownership, acceptance commands | Approve or amend the plan |
-| **Execute** (per task) | Launches a dev worker → launches a conformity verifier and a reviewer in parallel (fresh sessions) → merges their reports into one fix list for the dev → updates `STATE.md` | Answer escalated questions, including conformity ↔ reviewer conflicts |
-| **Gate** (per task) | Presents evidence and both verdicts, verbatim | Read according to risk; approve the commit |
+| **Execute** (per task) | Launches a dev worker → launches the fresh verifiers the change's risk calls for (one; two for a risk zone) → merges their reports into one fix list for the dev → updates `STATE.md` | Answer escalated questions, including findings that question the spec |
+| **Gate** (per task) | Presents evidence and the verdicts, verbatim | Read according to risk; approve the commit |
 | **Close** | Refreshes `COST.md` and writes `RETRO.md` with metrics and candidate knowledge | Interpret the cost; approve which knowledge enters `knowledge/` |
 
 Rules the orchestrator follows:
@@ -100,9 +100,10 @@ spans several modules, touches hot files or a risk zone, or splits into several 
    it**; nothing is edited before that.
 4. It implements the smallest diff that meets the acceptance criteria, with tests for the new
    behavior, and shows the output of the acceptance and proof commands.
-5. It launches two fresh verifiers in parallel, giving them only paths
-   (`.pact/tickets/<ticket>/SPEC.md`, the worktree, the base): **conformity** (criteria, scope,
-   proofs re-run) and **reviewer** (bugs, regressions, security). It fixes the merged list.
+5. It launches a fresh verifier, giving it only paths (`.pact/tickets/<ticket>/SPEC.md`, the
+   worktree, the base): conformity (criteria, scope, proofs re-run) and review (bugs, regressions,
+   security), plus a second reviewer in parallel if the change touches a risk zone. It fixes the
+   merged list.
 6. It reports changes, evidence, deviations, review outcome and risk level, then waits for you.
 7. You read according to risk, commit, push and open the pull request. Delete the worktree after
    the merge.
@@ -124,8 +125,7 @@ If the ticket needs an investigation first, run a [study](#study) and pass its `
 3. The agent finds the root cause, then **writes a test that fails because of the bug and shows it
    failing**.
 4. It applies the smallest fix and shows the test passing and the relevant suite green.
-5. It launches two fresh verifiers in parallel, conformity and reviewer, as for a
-   [feature](#feature).
+5. It launches the fresh verifiers as for a [feature](#feature).
 6. It reports root cause, fix, evidence, review outcome and risk level, then waits for you.
 7. You read according to risk and commit.
 
@@ -188,7 +188,7 @@ the reviewer may be wrong. In a **new session**:
 
 It works on top of the PR head in a new worktree, **reproduces each finding first** (a test that
 fails, or a concrete failure scenario), reports the ones it cannot reproduce as `not confirmed`
-instead of fixing them, then goes through conformity and a *fresh* reviewer, who judges the fix
+instead of fixing them, then goes through a *fresh* verifier, who judges the fix
 without the first reviewer's bias. The result stays local (a commit or a patch file). You choose
 how to offer it: a patch or suggestions in your review, or a branch the author can
 merge; the agent never pushes.

@@ -82,9 +82,9 @@ the head check passed, `git update-ref -d refs/remotes/origin/pr/<n>`, `git bran
 |---|---|---|
 | **Project setup** | 1 session after `pact init` → `PROFILE.md` | setup |
 | **Study** | 1 session → study artifact + `HANDOFF.md` | study |
-| **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, conformity, reviewer |
-| **Small feature** (one task) | 1 worktree, 1 session | feature (+ conformity and reviewer in fresh contexts) |
-| **Bug** | 1 worktree, 1 session | bugfix (+ conformity and reviewer in fresh contexts) |
+| **Chantier** (epic, migration, big feature) | 1 orchestrator + waves of workers | orchestrator, dev, reviewer |
+| **Small feature** (one task) | 1 worktree, 1 session | feature (+ verifiers in fresh contexts) |
+| **Bug** | 1 worktree, 1 session | bugfix (+ verifiers in fresh contexts) |
 | **External change** (PR, patch) | 1 session, temporary worktree | reviewer (+ conformity in a fresh context) |
 | **Cross-chantier decision** | 1 short-lived session | lead |
 | **Session too long / compacted** | extract knowledge, then restart fresh | handoff |
@@ -93,20 +93,21 @@ the head check passed, `git update-ref -d refs/remotes/origin/pr/<n>`, `git bran
 ```
 Study ─▶ HANDOFF.md ─▶ Orchestrator boot (reads STATE/HANDOFF, checks freshness) ─▶ human check
   ─▶ Plan (tasks + deps + waves) ─▶ HUMAN GATE
-  ─▶ per task: Dev (evidence) ─▶ Conformity ∥ Reviewer (fresh) ─▶ one merged fix list ─▶ HUMAN GATE
+  ─▶ per task: Dev (evidence) ─▶ Verifier(s) by risk (fresh) ─▶ one merged fix list ─▶ HUMAN GATE
   ─▶ end: RETRO.md ─▶ distilled into knowledge/ (human-reviewed) ─▶ orchestrator closed
 ```
 
 ### Bug flow
 ```
 Reproduce with a failing test (show it fail) ─▶ smallest fix (show it pass + suite green)
-  ─▶ Conformity ∥ Reviewer (fresh contexts) ─▶ HUMAN GATE
+  ─▶ Verifier(s) by risk (fresh contexts) ─▶ HUMAN GATE
 ```
 
 ### Three levels of verification, everywhere
 1. **Conformity** (fresh context): does the change do what was asked; is the evidence real (proofs
    re-run, never trusted from the author).
-2. **Review** (fresh context): is the code correct.
+2. **Review** (fresh context): is the code correct. One fresh verifier does both; a sensitive change
+   adds an independent reviewer (`roles/verification.md`).
 3. **Human gate**, by risk.
 
 The author never verifies its own work, and receives one merged list of fixes. Verifiers get paths,
@@ -133,11 +134,11 @@ orchestrator hands off to a fresh session past the PROFILE's session reminder.
 
 **Human gates by risk** (the PROFILE lists risk zones):
 
-| Risk | Examples | Human |
-|---|---|---|
-| Low | docs, copy, tests only, flagged additive code | checks evidence, approves |
-| Normal | ordinary product code | reads the diff and findings |
-| Sensitive | auth, payment, data, security, CI, release, migrations of persisted data | reads line by line; a second human once in team mode |
+| Risk | Examples | Agent verification | Human |
+|---|---|---|---|
+| Low | docs, copy, tests only, flagged additive code | one verifier | checks evidence, approves |
+| Normal | ordinary product code | one verifier | reads the diff and findings |
+| Sensitive | auth, payment, data, security, CI, release, migrations of persisted data | one verifier + an independent reviewer | reads line by line; a second human once in team mode |
 
 An agent's approval never replaces a human's. The human who launched the work owns the outcome.
 

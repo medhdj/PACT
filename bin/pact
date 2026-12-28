@@ -22,7 +22,7 @@ role_description() {
     orchestrator) echo "PACT orchestrator role: run a chantier (plan, dispatch dev and reviewer workers, check conformity, human gates, STATE.md as memory). Never edits code." ;;
     dev)          echo "PACT dev worker role: implement one self-contained task with evidence (tests/build output)." ;;
     conformity)   echo "PACT conformity role: fresh-context check that a change does what its spec asked (criteria, scope) and re-runs the proofs. No bug hunting, no code edits." ;;
-    reviewer)     echo "PACT reviewer role: fresh-context, read-only review of a diff with file:line findings and failure scenarios, no nits." ;;
+    reviewer)     echo "PACT reviewer role: fresh-context review of a diff with file:line findings and failure scenarios, no nits; read-only, or as the main verifier also checks conformity and re-runs the proofs." ;;
     feature)      echo "PACT feature role: deliver one small feature ticket in one session: mini-spec approved by the human, smallest diff with tests, evidence, fresh-context review." ;;
     bugfix)       echo "PACT bugfix role: fix one bug: reproduce with a failing test, smallest fix, fresh-context review." ;;
     lead)         echo "PACT lead role: short-lived project-wide view across chantiers, priorities, conflicts, knowledge gardening." ;;

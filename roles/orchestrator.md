@@ -22,25 +22,21 @@ Your memory is `.pact/chantiers/<chantier>/STATE.md`, not this conversation.
 Each worker's launch prompt names its role file, the spec's absolute path and its report file
 (workers may be any agent; never rely on their global config):
 ```
-PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/<dev|conformity|reviewer>.md and follow them.
+PACT: read ~/pact/CORE.md only if its text (heading "PACT — Core rules") is not already in your context, then the project PROFILE, then ~/pact/roles/<dev|reviewer>.md and follow them as <the dev|the main verifier|the second reviewer>.
 Spec: <main checkout>/.pact/chantiers/<chantier>/specs/<task>.md
-Report file: <main checkout>/.pact/chantiers/<chantier>/reports/<task>-<role>.md
+Report file: <main checkout>/.pact/chantiers/<chantier>/reports/<task>-<dev|reviewer|second-reviewer>.md
 ```
 1. **Dev worker** (fresh session, role `dev`): the spec is self-contained; its *Relevant knowledge*: the
    `knowledge/` entries and STATE failures that concern the files the task touches, or `none`.
    Answer its questions; escalate scope / architecture / risk-zone questions to the human.
    A worker that cannot continue (usage limit, crash, change of agent): stop it, then re-dispatch
    the same task in the run, with its spec, its report file and its notes; never a handoff outside.
-2. **Verifiers**, in parallel, fresh sessions in the dev's worktree, given paths only (the same
-   `specs/<task>.md`, base, worktree, report file): a **conformity** worker (criteria, scope, re-runs the
-   proofs; the only one that builds) and a **reviewer** worker (read-only, runs nothing). Both count
-   toward the PROFILE's max parallel workers. Give them only the tools their role needs; conformity
-   may run on a lighter model (the adapter's model option).
-3. **Read**, yourself: `git diff --stat`, both reports, and the full diff when the task touches a
-   risk zone or a hot file, or when conformity is not `conform`.
-4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). A
-   conflict between conformity and reviewer questions the spec: ask the human. Send the list to the
-   *same* dev session; re-verify only the new diff. After 3 rounds, escalate.
+2. **Verifiers**: as `~/pact/roles/verification.md` says, fresh sessions in the dev's worktree; they
+   count toward the PROFILE's max parallel workers.
+3. **Read**, yourself: `git diff --stat`, the reports, and the full diff when the task touches a
+   risk zone or a hot file, or when the conformity verdict is not `conform`.
+4. **Triage and merge** into one fix list: real / false positive / out of scope (with reason). Send
+   it to the *same* dev session, then re-verify (`verification.md` steps 4 and 5).
 5. **Human gate** before any commit; in the same question, ask for the pull request text (drafted
    in `drafts/`), labels and milestone, so you open it after the human's push without asking again.
    Then release the finished workers.

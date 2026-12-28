@@ -6,7 +6,7 @@ explains what to measure, who measures it, and how `pact metrics` reads it.
 ## What to measure
 
 A session is the wrong unit: PACT splits one change over several sessions (orchestrator, dev,
-conformity, reviewer). Measure **per delivered change** (a task, a ticket, a reviewed PR):
+verifiers). Measure **per delivered change** (a task, a ticket, a reviewed PR):
 
 | Measure | Tells you | Source |
 |---|---|---|

@@ -211,7 +211,7 @@ No single layer is enough; together they cover each other:
 | Your push | Last look at `git log -p origin/<base>..` before anything leaves | Mandatory in practice: agents cannot push |
 | Pull request review and CI | Another human, tests, lint | Outside PACT |
 
-What remains: a subtle, plausible change in an ordinary file that passes both verifiers and the
+What remains: a subtle, plausible change in an ordinary file that passes the verifiers and the
 human readers. That is the same residual risk as with human-written code. Keep diffs that touch
 risk zones small.
 
